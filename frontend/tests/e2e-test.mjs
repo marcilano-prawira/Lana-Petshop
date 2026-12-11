@@ -168,6 +168,7 @@ cek(t.includes('225.000'), 'total hotel dihitung (3 hari x 75.000)');
 await klik(tombol('Lihat progres', document.querySelectorAll('.pesanan')[3]));
 await tunggu(60);
 cek(teks().includes('Pembayaran Terverifikasi') && teks().includes('Pesanan grooming berhasil dibuat'), 'linimasa progres tampil');
+cek([...document.querySelectorAll('.linimasa__langkah strong')][0]?.textContent === 'Menunggu Pembayaran' && document.querySelector('.linimasa__terkini strong')?.textContent === 'Pembayaran Terverifikasi', 'Pesanan Saya: alur dimulai dari "Menunggu Pembayaran" (atas), langkah terkini ada di bawah');
 await klik(tombol('Batalkan', document.querySelectorAll('.pesanan')[0]));
 cek(teks(document.querySelector('.modal')).includes('Batalkan pesanan?'), 'konfirmasi batal muncul');
 await klik(tombol('Ya, batalkan', document.querySelector('.modal')));
@@ -484,6 +485,55 @@ await isi(document.getElementById('alamat'), 'Jl. Kantor Pusat No. 5, Bandung');
 await submit(document.querySelector('form.profil')); await tunggu(100);
 cek(lastPatch.alamat === 'Jl. Kantor Pusat No. 5, Bandung' && !log.some((l) => l.includes('/auth/password')), 'menyimpan profil tidak menyentuh endpoint password');
 root.unmount();
+
+console.log('ALUR PROGRES (LINIMASA)');
+{
+  const modul = await vite.ssrLoadModule('/src/components/Linimasa.jsx');
+  const Linimasa = modul.default;
+  const waktu = (m) => new Date(2026, 10, 5, 13, m).toISOString();
+  const baris = (id, status, m, st = 'DIPROSES', ket = null) => ({ id_progress: id, status_progress: status, keterangan: ket, updated_at: waktu(m), status_pesanan: st });
+  const dariServer = [baris('PRG0003', 'Pembayaran Terverifikasi', 42), baris('PRG0002', 'Menunggu Verifikasi', 41), baris('PRG0001', 'Menunggu Pembayaran', 40)]; // server: terbaru dulu
+  document.body.innerHTML = '<div id="root"></div>';
+  const r3 = createRoot(document.getElementById('root'));
+  const tampil = (state) => act(async () => { r3.render(React.createElement(Linimasa, { state })); });
+  const ok = (riwayat) => tampil({ status: 'ok', riwayat });
+  const judul = () => [...document.querySelectorAll('.linimasa__langkah strong')].map((e) => e.textContent);
+  const sama = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  await ok(dariServer);
+  cek(sama(judul(), ['Menunggu Pembayaran', 'Menunggu Verifikasi', 'Pembayaran Terverifikasi', 'Selesai']), 'urutan alur: awal di atas -> terbaru di bawah -> "Selesai" (belum tercapai) paling bawah');
+  cek(document.querySelector('.linimasa__terkini strong')?.textContent === 'Pembayaran Terverifikasi' && document.querySelector('.linimasa__terkini')?.getAttribute('aria-current') === 'step', 'langkah terkini = yang paling bawah (aria-current="step")');
+  cek(document.querySelectorAll('.linimasa__lewat').length === 2 && [...document.querySelectorAll('.linimasa__lewat .linimasa__titik')].every((t) => t.textContent === '✓'), 'langkah sebelumnya ditandai selesai (✓)');
+  cek(!!document.querySelector('.linimasa__nanti') && document.querySelector('.linimasa__nanti').textContent.includes('belum tercapai') && !document.querySelector('.linimasa__baru'), '"Selesai" tampil sebagai langkah berikutnya; saat pertama dimuat tidak ada animasi langkah baru');
+
+  const simpul = [...document.querySelectorAll('.linimasa__langkah')].slice(0, 3);
+  await ok([baris('PRG0004', 'Sedang Dimandikan', 50), ...dariServer]);
+  cek(sama(judul(), ['Menunggu Pembayaran', 'Menunggu Verifikasi', 'Pembayaran Terverifikasi', 'Sedang Dimandikan', 'Selesai']), 'admin menambah progres -> langkah baru muncul di BAWAH, urutan lama tidak berubah');
+  cek(document.querySelector('.linimasa__terkini strong')?.textContent === 'Sedang Dimandikan' && document.querySelectorAll('.linimasa__terkini').length === 1, 'titik aktif berpindah turun ke langkah baru');
+  const sebelumnya = [...document.querySelectorAll('.linimasa__langkah')][2];
+  cek(sebelumnya.classList.contains('linimasa__lewat') && !sebelumnya.classList.contains('linimasa__terkini') && sebelumnya.querySelector('.linimasa__titik').textContent === '✓', 'langkah yang tadinya aktif berubah menjadi selesai (✓) dan garis mengalir ke bawah');
+  cek(document.querySelectorAll('.linimasa__baru').length === 1 && document.querySelector('.linimasa__baru strong').textContent === 'Sedang Dimandikan', 'hanya langkah baru yang dianimasikan');
+  cek(simpul.every((n, i) => document.querySelectorAll('.linimasa__langkah')[i] === n), 'langkah lama tidak dibuat ulang (elemen DOM sama), jadi tidak berkedip');
+
+  await ok([baris('PRG0005', 'Selesai', 60, 'SELESAI', 'Silakan dijemput'), baris('PRG0004', 'Sedang Dimandikan', 50, 'SELESAI'), ...dariServer.map((r) => ({ ...r, status_pesanan: 'SELESAI' }))]);
+  cek(!document.querySelector('.linimasa__nanti') && document.querySelector('.linimasa__tuntas strong')?.textContent === 'Selesai' && document.querySelector('.linimasa__tuntas .linimasa__titik').textContent === '✓', 'pesanan selesai: langkah "Selesai" menutup alur (hijau), tidak ada langkah berikutnya');
+
+  await ok([baris('P2', 'Dibatalkan', 45, 'DIBATALKAN', 'Pesanan dibatalkan oleh customer'), baris('P1', 'Menunggu Pembayaran', 40, 'DIBATALKAN')]);
+  cek(sama(judul(), ['Menunggu Pembayaran', 'Dibatalkan']) && !!document.querySelector('.linimasa__batal') && document.querySelector('.linimasa__batal .linimasa__titik').textContent === '✕' && !document.querySelector('.linimasa__nanti'), 'pesanan dibatalkan: alur berhenti di "Dibatalkan" (✕), tanpa langkah "Selesai"');
+
+  await ok([baris('PRG0001', 'Menunggu Pembayaran', 40), baris('PRG0003', 'Pembayaran Terverifikasi', 42), baris('PRG0002', 'Menunggu Verifikasi', 41)]);
+  cek(sama(judul(), ['Menunggu Pembayaran', 'Menunggu Verifikasi', 'Pembayaran Terverifikasi', 'Selesai']), 'urutan tidak bergantung pada urutan kiriman server (diurutkan berdasarkan waktu)');
+  await ok([baris('PRG0010', 'B', 40), baris('PRG0009', 'A', 40)]);
+  cek(sama(judul().slice(0, 2), ['A', 'B']), 'waktu sama: diurutkan menurut nomor progres (PRG0009 sebelum PRG0010)');
+
+  await tampil({ status: 'ok', riwayat: [] });
+  cek(teks().includes('Belum ada catatan progres'), 'riwayat kosong: pesan "Belum ada catatan progres"');
+  await tampil({ status: 'loading', riwayat: [] });
+  cek(teks().includes('Memuat progres'), 'memuat: tampil "Memuat progres…"');
+  await tampil({ status: 'error', pesan: 'koneksi putus' });
+  cek(teks().includes('Gagal memuat progres: koneksi putus'), 'gagal: pesan error tampil');
+  r3.unmount();
+}
 
 await vite.close();
 console.log(gagal ? `\n${gagal} GAGAL` : '\nSEMUA LULUS');
