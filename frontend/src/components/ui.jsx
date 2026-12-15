@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import Ikon from './Ikon.jsx';
 import { SOSIAL_MEDIA } from '../config.js';
 
 /* ------------------------------- Logo -------------------------------- */
@@ -133,7 +134,7 @@ export function PasswordInput({ id, nilai, onChange, onBlur, autoComplete, place
           {lihat ? 'Sembunyikan' : 'Lihat'}
         </button>
       </div>
-      {capsLock && <p className="caps-warning">⚠ Caps Lock sedang aktif</p>}
+      {capsLock && <p className="caps-warning"><Ikon nama="peringatan" ukuran={15} tebal={2.5} /> Caps Lock sedang aktif</p>}
     </>
   );
 }

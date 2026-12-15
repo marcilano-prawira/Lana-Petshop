@@ -62,6 +62,10 @@ globalThis.fetch = async (url, opts = {}) => {
   if (path === '/pesanan/pet-saya' && method === 'GET') return res(200, pets);
   if (path === '/pesanan/pet-saya' && method === 'POST') { if (!petEndpointAda) return res(404, null, 'Route tidak ditemukan'); pets.push({ id_pet: 'PET000' + (pets.length + 1), nama_pet: body.nama_pet, jenis_pet: body.jenis_pet, ras_pet: body.ras_pet }); return res(201, pets.at(-1)); }
   if (path === '/pembayaran' && method === 'GET') return res(200, pembayaran);
+  if (path === '/notifikasi/admin' && method === 'GET') {
+    const pembayaran_menunggu = pembayaran.filter((b) => b.status_pembayaran === 'MENUNGGU').length;
+    return res(200, { pembayaran_menunggu, pesanan_perlu_diproses: 0, total: pembayaran_menunggu });
+  }
   if (path === '/pembayaran' && method === 'POST') {
     log.push(`BODY bukti=${String(body.bukti_pembayaran).slice(0, 22)} metode=${body.metode_pembayaran} id=${typeof body.id_pesanan}:${body.id_pesanan}`);
     const ada = pembayaran.find((x) => x.id_pesanan === body.id_pesanan);
@@ -214,7 +218,10 @@ root.unmount();
 console.log('ADMIN');
 reset(); sesi('ADMIN');
 root = await buka('/home');
-cek(teks().includes('Verifikasi Pembayaran') && teks().includes('1 menunggu'), 'home admin: menu verifikasi + lencana "1 menunggu"');
+cek(teks().includes('Verifikasi Pembayaran')
+  && [...document.querySelectorAll('.menu-card')].some((k) => k.textContent.includes('Verifikasi Pembayaran') && k.querySelector('.notif-bulat')?.textContent === '1')
+  && document.querySelector('.lonceng .notif-bulat')?.textContent === '1',
+  'home admin: menu verifikasi + bulatan merah "1" di kartu & lonceng');
 root.unmount();
 root = await buka('/admin/pembayaran');
 cek(teks().includes('Menunggu verifikasi 1') && document.querySelectorAll('tbody tr').length === 1, 'antrean: 1 pembayaran menunggu');
@@ -268,7 +275,9 @@ cek(!teks().includes('Paket grooming sesuai kebutuhan') && !teks().includes('Pet
 cek(!document.querySelector('.auth__points'), 'login: elemen .auth__points tidak ada lagi');
 cek(['WhatsApp', 'Instagram', 'TikTok'].every((n) => teks(document.querySelector('.auth__sosial')).includes(n)), 'login: link WhatsApp, Instagram, TikTok tampil');
 cek(document.querySelectorAll('.auth__sosial .sosial').length === 3, 'login: tepat 3 tombol sosial media');
-cek(document.querySelectorAll('.sosial--nonaktif').length === 3 && !document.querySelector('.auth__sosial a'), 'url belum diisi di config -> tombol tampil tapi nonaktif (bukan link kosong)');
+cek(document.querySelectorAll('.sosial--nonaktif').length === 2, 'url belum diisi di config (WhatsApp, TikTok) -> tombol tampil tapi nonaktif (bukan link kosong)');
+{ const ig = document.querySelector('.auth__sosial a[href*="instagram.com"]');
+  cek(!!ig && ig.target === '_blank', 'Instagram berisi link dan dibuka di tab baru'); }
 rootS.unmount();
 rootS = await buka('/registrasi');
 cek(!document.querySelector('.auth__points') && document.querySelectorAll('.auth__sosial .sosial').length === 3, 'registrasi: poin dihapus, sosial media tampil');
@@ -296,6 +305,20 @@ const urutan = [...kanan.querySelectorAll('a.btn, button.btn')].map((e) => e.tex
 cek(urutan.join(',') === 'Profil,Keluar', 'topbar: tombol Profil tepat di sebelah tombol Keluar', urutan.join(','));
 cek(kanan.querySelector('a[href="/profil"]'), 'tombol Profil mengarah ke /profil');
 cek(kanan.querySelector('.avatar img')?.getAttribute('src') === 'data:image/jpeg;base64,/9j/AAAA', 'avatar topbar menampilkan foto profil dari server');
+{
+  const nLogout = () => log.filter((l) => l === 'POST /auth/logout').length;
+  const awal = nLogout();
+  await klik(tombol('Keluar', kanan));
+  const modal = document.querySelector('.modal');
+  cek(!!modal && teks(modal).includes('Keluar dari akun?'), 'klik Keluar -> muncul pop up konfirmasi');
+  cek(!!sessionStorage.getItem('lana_session') && nLogout() === awal, 'sebelum dikonfirmasi: sesi masih ada, logout belum dipanggil');
+  await klik(tombol('Batal', modal));
+  cek(!document.querySelector('.modal') && !!sessionStorage.getItem('lana_session'), 'Batal -> pop up tertutup, tetap login');
+  await klik(tombol('Keluar', kanan));
+  await klik(tombol('Ya, keluar', document.querySelector('.modal')));
+  await new Promise((r) => setTimeout(r, 30));
+  cek(!sessionStorage.getItem('lana_session') && !!document.getElementById('password'), 'Ya, keluar -> sesi dihapus dan kembali ke halaman login');
+}
 root.unmount();
 reset(); sesi('CUSTOMER');
 root = await buka('/home');

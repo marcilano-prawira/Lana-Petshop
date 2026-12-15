@@ -19,6 +19,10 @@ export const HOTEL_TARIF_PER_HARI = Number(import.meta.env.VITE_HOTEL_TARIF_PER_
 // Metode pembayaran yang bisa dipilih pelanggan (maks. 30 karakter, aturan backend).
 export const METODE_BAYAR = ['Transfer Bank', 'QRIS', 'E-Wallet'];
 
+// Nama metode yang dicatat backend untuk pembayaran QRIS otomatis Midtrans (jangan diubah).
+// QRIS otomatis aktif bila backend punya MIDTRANS_SERVER_KEY; tidak perlu pengaturan di frontend.
+export const METODE_QRIS_MIDTRANS = 'QRIS Midtrans';
+
 // Instruksi pembayaran yang ditampilkan di halaman bayar. ISI SESUAI DATA TOKO.
 // Contoh: { metode: 'Transfer Bank', keterangan: 'BCA 1234567890 a.n. Lana Petshop' }
 // Dibiarkan kosong = tidak ada kotak instruksi yang ditampilkan.
@@ -45,6 +49,6 @@ export const SARAN_PROGRESS = {
 //   TikTok   : https://www.tiktok.com/@username_toko
 export const SOSIAL_MEDIA = [
   { nama: 'WhatsApp', url: '', petunjuk: 'Chat kami di WhatsApp' },
-  { nama: 'Instagram', url: '', petunjuk: 'Ikuti Instagram kami' },
+  { nama: 'Instagram', url: 'https://www.instagram.com/thempa.jpg?gwpx=ZWNiYXl6YjBwYXI4', petunjuk: 'Ikuti Instagram kami' },
   { nama: 'TikTok', url: '', petunjuk: 'Tonton TikTok kami' },
 ];

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Ikon from '../components/Ikon.jsx';
 import { Link } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
 import { Notice, PawIcon } from '../components/ui.jsx';
@@ -6,22 +7,24 @@ import { useAuth } from '../context/AuthContext.jsx';
 import useSisaWaktu from '../lib/useSisaWaktu.js';
 import { formatJam, rupiah, salam } from '../lib/format.js';
 import { SESSION_DURATION_MS, SESSION_WARNING_MS } from '../config.js';
+import { NotifBulat } from '../components/AppShell.jsx';
+import useNotifikasiAdmin from '../lib/notifikasiAdmin.js';
 
 const MENU_CUSTOMER = [
-  { ikon: '✂', judul: 'Pesan Grooming', teks: 'Pilih paket dan hewan untuk dimanjakan.', to: '/pesan-grooming' },
-  { ikon: '🏠', judul: 'Pet Hotel', teks: 'Titipkan hewan kesayangan Anda.', to: '/pesan-hotel' },
-  { ikon: '📋', judul: 'Pesanan Saya', teks: 'Bayar, batalkan, dan pantau progres.', to: '/pesanan' },
-  { ikon: '🐾', judul: 'Hewan Saya', teks: 'Daftarkan dan kelola hewan Anda.', to: '/hewan-saya' },
-  { ikon: '🏨', judul: 'Data Pet Hotel', teks: 'Lihat detail penitipan hewan Anda.', to: '/pet-hotel' },
+  { ikon: 'gunting', judul: 'Pesan Grooming', teks: 'Pilih paket dan hewan untuk dimanjakan.', to: '/pesan-grooming' },
+  { ikon: 'rumah', judul: 'Pet Hotel', teks: 'Titipkan hewan kesayangan Anda.', to: '/pesan-hotel' },
+  { ikon: 'daftar', judul: 'Pesanan Saya', teks: 'Bayar, batalkan, dan pantau progres.', to: '/pesanan' },
+  { ikon: 'jejak', judul: 'Hewan Saya', teks: 'Daftarkan dan kelola hewan Anda.', to: '/hewan-saya' },
+  { ikon: 'hotel', judul: 'Data Pet Hotel', teks: 'Lihat detail penitipan hewan Anda.', to: '/pet-hotel' },
 ];
 
 const MENU_ADMIN = [
-  { ikon: '🧾', judul: 'Verifikasi Pembayaran', teks: 'Periksa bukti bayar pelanggan.', to: '/admin/pembayaran', badge: 'menunggu' },
-  { ikon: '📋', judul: 'Semua Pesanan', teks: 'Lihat seluruh pesanan masuk.', to: '/admin/pesanan' },
-  { ikon: '⏱', judul: 'Update Progress', teks: 'Perbarui progres layanan.', to: '/admin/pesanan?tab=diproses' },
-  { ikon: '✂', judul: 'Paket Grooming', teks: 'Tambah, ubah, dan hapus paket.', to: '/admin/paket' },
-  { ikon: '🏨', judul: 'Pet Hotel', teks: 'Lihat dan kelola pesanan hotel.', to: '/pet-hotel' },
-  { ikon: '📊', judul: 'Laporan', teks: 'Laporan penjualan bulanan.', to: '/admin/laporan' },
+  { ikon: 'struk', judul: 'Verifikasi Pembayaran', teks: 'Periksa bukti bayar pelanggan.', to: '/admin/pembayaran', badge: 'pembayaran_menunggu', labelBadge: 'pembayaran menunggu verifikasi' },
+  { ikon: 'daftar', judul: 'Semua Pesanan', teks: 'Lihat seluruh pesanan masuk.', to: '/admin/pesanan' },
+  { ikon: 'timer', judul: 'Update Progress', teks: 'Perbarui progres layanan.', to: '/admin/pesanan?tab=diproses', badge: 'pesanan_perlu_diproses', labelBadge: 'pesanan sudah dibayar, perlu diproses' },
+  { ikon: 'gunting', judul: 'Paket Grooming', teks: 'Tambah, ubah, dan hapus paket.', to: '/admin/paket' },
+  { ikon: 'hotel', judul: 'Pet Hotel', teks: 'Lihat dan kelola pesanan hotel.', to: '/pet-hotel' },
+  { ikon: 'grafik', judul: 'Laporan', teks: 'Laporan penjualan bulanan.', to: '/admin/laporan' },
 ];
 
 function menuUntuk(role) {
@@ -32,7 +35,7 @@ function menuUntuk(role) {
 function KartuMenu({ m, jumlahBadge }) {
   const isi = (
     <>
-      <span className="menu-card__ikon">{m.ikon}</span>
+      <span className="menu-card__ikon"><Ikon nama={m.ikon} ukuran={24} /></span>
       <h3>{m.judul}</h3>
       <p>{m.teks}</p>
     </>
@@ -49,7 +52,7 @@ function KartuMenu({ m, jumlahBadge }) {
   return (
     <Link to={m.to} className="menu-card menu-card--aktif">
       {isi}
-      {jumlahBadge > 0 && <span className="menu-card__badge menu-card__badge--hot">{jumlahBadge} menunggu</span>}
+      <NotifBulat jumlah={jumlahBadge} label={`${jumlahBadge} ${m.labelBadge}`} className="notif-bulat--kartu" />
       <span className="menu-card__panah" aria-hidden="true">→</span>
     </Link>
   );
@@ -112,21 +115,8 @@ function DaftarPaket({ bisaPesan }) {
 export default function Home() {
   const { user, sesi, apiAuth } = useAuth();
   const sisa = useSisaWaktu(sesi.expiresAt);
-  const [menunggu, setMenunggu] = useState(0);
-
-  // Admin: hitung pembayaran yang menunggu verifikasi untuk lencana di menu
-  useEffect(() => {
-    if (user.role !== 'ADMIN') return undefined;
-    let batal = false;
-    apiAuth('/pembayaran')
-      .then((res) => {
-        if (!batal && Array.isArray(res.data)) setMenunggu(res.data.filter((b) => b.status_pembayaran === 'MENUNGGU').length);
-      })
-      .catch(() => {});
-    return () => {
-      batal = true;
-    };
-  }, [apiAuth, user.role]);
+  // Admin: bulatan merah di kartu menu (data sama dengan lonceng di topbar)
+  const notif = useNotifikasiAdmin(apiAuth, user.role === 'ADMIN');
   const hampirHabis = sisa <= SESSION_WARNING_MS;
   const persen = Math.min(100, (sisa / SESSION_DURATION_MS) * 100);
 
@@ -150,7 +140,7 @@ export default function Home() {
       <section>
         <h2 className="section-title">{user.role === 'CUSTOMER' ? 'Layanan kami' : 'Menu pengelola'}</h2>
         <div className="menu-grid">
-          {menuUntuk(user.role).map((m) => <KartuMenu key={m.judul} m={m} jumlahBadge={m.badge === 'menunggu' ? menunggu : 0} />)}
+          {menuUntuk(user.role).map((m) => <KartuMenu key={m.judul} m={m} jumlahBadge={m.badge ? notif?.[m.badge] ?? 0 : 0} />)}
         </div>
       </section>
 

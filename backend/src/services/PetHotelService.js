@@ -3,7 +3,8 @@ import AppError from '../utils/AppError.js';
 import PetHotel from '../models/PetHotel.js';
 
 export default class PetHotelService {
-  constructor({ hotelRepository, pesananRepository, pembayaranRepository }) {
+  constructor({ hotelRepository, pesananRepository, pembayaranRepository, qrisService = null }) {
+    this.qrisService = qrisService;
     this.hotelRepository = hotelRepository;
     this.pesananRepository = pesananRepository;
     this.pembayaranRepository = pembayaranRepository;
@@ -39,6 +40,9 @@ export default class PetHotelService {
     });
     hotel.validasi();
 
+    // Total berubah mengikuti jadwal baru: QRIS lama (nominal lama) dihentikan agar tidak bisa dibayar
+    if (this.qrisService) await this.qrisService.hentikanAktif(lama.id_pesanan);
+
     await this.hotelRepository.update(id, hotel);
     return this.hotelRepository.findDetailById(id);
   }
@@ -47,6 +51,8 @@ export default class PetHotelService {
   async hapus(id) {
     const hotel = await this.hotelRepository.findDetailById(id);
     if (!hotel) throw new AppError('Data pet hotel tidak ditemukan', 404);
+    // QRIS yang belum dibayar dihentikan dulu agar tidak dibayar untuk pesanan yang sudah dihapus
+    if (this.qrisService) await this.qrisService.hentikanAktif(hotel.id_pesanan);
     try {
       await db.transaction((client) => this.pesananRepository.delete(hotel.id_pesanan, client));
     } catch (err) {

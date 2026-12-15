@@ -32,6 +32,24 @@ export default class PembayaranRepository extends BaseRepository {
     return rows[0];
   }
 
+  // Dipakai saat QRIS Midtrans lunas: pembayaran langsung TERVERIFIKASI tanpa bukti foto.
+  // Jika sebelumnya ada pembayaran manual yang DITOLAK, baris itu yang diperbarui.
+  async catatLunasOtomatis({ id_pesanan, id_user, total_harga, metode }, client) {
+    const { rows } = await this.exec(client).query(
+      `INSERT INTO pembayaran
+         (id_pesanan, id_user, total_harga, metode_pembayaran, bukti_pembayaran,
+          status_pembayaran, tanggal_bayar, diverifikasi_oleh, tanggal_verifikasi)
+       VALUES ($1, $2, $3, $4, NULL, 'TERVERIFIKASI', NOW(), NULL, NOW())
+       ON CONFLICT (id_pesanan) DO UPDATE
+         SET total_harga = EXCLUDED.total_harga, metode_pembayaran = EXCLUDED.metode_pembayaran,
+             bukti_pembayaran = NULL, status_pembayaran = 'TERVERIFIKASI', tanggal_bayar = NOW(),
+             diverifikasi_oleh = NULL, tanggal_verifikasi = NOW()
+       RETURNING *`,
+      [id_pesanan, id_user, total_harga, metode]
+    );
+    return rows[0];
+  }
+
   async findAllDetail(idUser = null) {
     const { rows } = idUser
       ? await this.db.query(`${SELECT_DETAIL} WHERE pb.id_user = $1 ORDER BY pb.tanggal_bayar DESC`, [idUser])

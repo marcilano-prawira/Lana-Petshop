@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Ikon from '../components/Ikon.jsx';
 import { Link, useParams } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
 import FotoBukti from '../components/FotoBukti.jsx';
+import QrisMidtrans from '../components/QrisMidtrans.jsx';
 import { Chip, Notice } from '../components/ui.jsx';
 import { JudulHalaman, KhususPelanggan } from '../components/Pesanan.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { INFO_PEMBAYARAN, METODE_BAYAR } from '../config.js';
+import { INFO_PEMBAYARAN, METODE_BAYAR, METODE_QRIS_MIDTRANS } from '../config.js';
 import { formatUkuran, kompresFoto, periksaFileBukti } from '../lib/gambar.js';
 import { formatTanggalJam, rupiah } from '../lib/format.js';
 import { formatTanggalWaktu } from '../lib/hotel.js';
@@ -47,6 +49,9 @@ export default function Bayar() {
   const [loading, setLoading] = useState(false);
   const [errorServer, setErrorServer] = useState('');
   const [terkirim, setTerkirim] = useState(false);
+  const [lunasQris, setLunasQris] = useState(false);
+  const [qrisInfo, setQrisInfo] = useState(null); // { aktif, mode } dari backend
+  const [cara, setCara] = useState(null);         // 'qris' | 'manual'
   const tokenFoto = useRef(0);
 
   const muat = useCallback(async () => {
@@ -56,7 +61,14 @@ export default function Bayar() {
     }
     setData((d) => ({ ...d, status: 'loading' }));
     try {
-      const [rp, rb] = await Promise.all([apiAuth(`/pesanan/${idPesanan}`), apiAuth('/pembayaran')]);
+      const [rp, rb, ri] = await Promise.all([
+        apiAuth(`/pesanan/${idPesanan}`),
+        apiAuth('/pembayaran'),
+        apiAuth('/pembayaran/qris/info').catch(() => null), // backend lama / QRIS nonaktif: abaikan
+      ]);
+      const info = ri?.data ?? null;
+      setQrisInfo(info);
+      setCara((c) => c ?? (info?.aktif ? 'qris' : 'manual'));
       const bayar = (Array.isArray(rb.data) ? rb.data : []).find((b) => String(b.id_pesanan) === String(idPesanan)) ?? null;
       setData({ status: 'ok', pesanan: rp.data, pembayaran: bayar, pesan: '' });
     } catch (err) {
@@ -147,13 +159,22 @@ export default function Bayar() {
     }
   };
 
+  const saatLunasQris = useCallback(() => {
+    setLunasQris(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    muat();
+  }, [muat]);
+
   const { pesanan, pembayaran } = data;
+  const lewatMidtrans = pembayaran?.metode_pembayaran === METODE_QRIS_MIDTRANS;
   const st = pesanan ? statusGabungan(pesanan, pembayaran) : null;
   const bisaMengisi = st && st.bisaBayar;
 
   return (
     <AppShell lebar={900}>
-      <JudulHalaman judul="Pembayaran" sub="Unggah foto bukti pembayaran. Admin akan memeriksanya sebelum pembayaran dinyatakan berhasil." />
+      <JudulHalaman judul="Pembayaran" sub={qrisInfo?.aktif
+        ? 'Bayar langsung dengan QRIS, atau unggah foto bukti transfer untuk diperiksa admin.'
+        : 'Unggah foto bukti pembayaran. Admin akan memeriksanya sebelum pembayaran dinyatakan berhasil.'} />
 
       {!adalahCustomer ? (
         <KhususPelanggan />
@@ -172,6 +193,12 @@ export default function Bayar() {
             </Notice>
           )}
 
+          {lunasQris && (
+            <Notice tipe="success" judul="Pembayaran QRIS berhasil" onClose={() => setLunasQris(false)}>
+              Pembayaran Anda sudah diterima dan terverifikasi otomatis. Pesanan segera diproses.
+            </Notice>
+          )}
+
           <RingkasanPesanan p={pesanan} />
 
           {st.kode === 'dibatalkan' && (
@@ -181,16 +208,18 @@ export default function Bayar() {
           {pembayaran && !bisaMengisi && (
             <section className="langkah">
               <header className="langkah__kepala">
-                <h2>Bukti pembayaran</h2>
+                <h2>{lewatMidtrans ? 'Pembayaran' : 'Bukti pembayaran'}</h2>
                 <Chip tone={LABEL_PEMBAYARAN[pembayaran.status_pembayaran]?.tone}>
                   {LABEL_PEMBAYARAN[pembayaran.status_pembayaran]?.label ?? pembayaran.status_pembayaran}
                 </Chip>
               </header>
               <div className="bukti-tampil">
-                <FotoBukti src={pembayaran.bukti_pembayaran} />
+                {lewatMidtrans
+                  ? <div className="bukti-otomatis">Dibayar lewat QRIS dan diverifikasi otomatis oleh Midtrans.</div>
+                  : <FotoBukti src={pembayaran.bukti_pembayaran} />}
                 <dl className="pesanan__rincian">
                   <div><dt>Metode</dt><dd>{pembayaran.metode_pembayaran}</dd></div>
-                  <div><dt>Dikirim</dt><dd>{formatTanggalJam(pembayaran.tanggal_bayar)}</dd></div>
+                  <div><dt>{lewatMidtrans ? 'Dibayar' : 'Dikirim'}</dt><dd>{formatTanggalJam(pembayaran.tanggal_bayar)}</dd></div>
                   {pembayaran.tanggal_verifikasi && (
                     <div><dt>Diverifikasi</dt><dd>{formatTanggalJam(pembayaran.tanggal_verifikasi)}</dd></div>
                   )}
@@ -211,14 +240,37 @@ export default function Bayar() {
             </section>
           )}
 
-          {bisaMengisi && (
+          {bisaMengisi && st.kode === 'ditolak' && (
+            <Notice tipe="error" judul="Pembayaran sebelumnya ditolak admin">
+              {cara === 'qris'
+                ? 'Bukti yang Anda kirim tidak dapat diverifikasi. Silakan bayar ulang lewat QRIS di bawah, atau kirim ulang foto bukti yang jelas.'
+                : 'Bukti yang Anda kirim tidak dapat diverifikasi. Kirim ulang foto yang jelas, utuh, dan menunjukkan nominal serta waktu transaksi.'}
+            </Notice>
+          )}
+
+          {bisaMengisi && qrisInfo?.aktif && (
+            <section className="langkah">
+              <h2>Cara pembayaran</h2>
+              <div className="pilih-grid" role="radiogroup" aria-label="Cara pembayaran">
+                <label className={`pilihan ${cara === 'qris' ? 'pilihan--on' : ''}`}>
+                  <input type="radio" name="cara" value="qris" checked={cara === 'qris'} onChange={() => setCara('qris')} disabled={loading} />
+                  <span><strong>QRIS otomatis</strong><small> · scan & langsung terverifikasi</small></span>
+                </label>
+                <label className={`pilihan ${cara === 'manual' ? 'pilihan--on' : ''}`}>
+                  <input type="radio" name="cara" value="manual" checked={cara === 'manual'} onChange={() => setCara('manual')} disabled={loading} />
+                  <span><strong>Upload bukti transfer</strong><small> · diperiksa admin</small></span>
+                </label>
+              </div>
+            </section>
+          )}
+
+          {bisaMengisi && cara === 'qris' && qrisInfo?.aktif && (
+            <QrisMidtrans idPesanan={idPesanan} total={totalPesanan(pesanan)} mode={qrisInfo.mode}
+              apiAuth={apiAuth} onLunas={saatLunasQris} />
+          )}
+
+          {bisaMengisi && cara !== 'qris' && (
             <form onSubmit={kirim} noValidate className="bayar__form">
-              {st.kode === 'ditolak' && (
-                <Notice tipe="error" judul="Pembayaran sebelumnya ditolak admin">
-                  Bukti yang Anda kirim tidak dapat diverifikasi. Kirim ulang foto yang jelas, utuh, dan menunjukkan nominal
-                  serta waktu transaksi.
-                </Notice>
-              )}
               {errorServer && <Notice tipe="error">{errorServer}</Notice>}
 
               {INFO_PEMBAYARAN.length > 0 && (
@@ -266,7 +318,7 @@ export default function Bayar() {
                       <input id="bukti" type="file" accept="image/jpeg,image/png,image/webp" className="sr-only"
                         disabled={loading || foto.status === 'memproses'}
                         onChange={(e) => { prosesFile([...e.target.files]); e.target.value = ''; }} />
-                      <span className="dropzone__ikon" aria-hidden="true">{foto.status === 'memproses' ? '⏳' : '📷'}</span>
+                      <span className="dropzone__ikon" aria-hidden="true"><Ikon nama={foto.status === 'memproses' ? 'jamPasir' : 'kamera'} ukuran={34} tebal={1.75} /></span>
                       <strong>{foto.status === 'memproses' ? 'Memproses foto…' : 'Klik untuk memilih foto, atau seret ke sini'}</strong>
                       <small>JPG, PNG, atau WEBP · maksimal 10 MB · pastikan nominal dan waktu transaksi terbaca</small>
                     </label>
