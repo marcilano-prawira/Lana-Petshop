@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { segarkanNotifikasiAdmin } from '../lib/notifikasiAdmin.js';
 import { Link } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
 import FotoBukti from '../components/FotoBukti.jsx';
+import { METODE_QRIS_MIDTRANS } from '../config.js';
 import { Chip, Modal, Notice } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatTanggalJam, rupiah } from '../lib/format.js';
@@ -63,7 +65,9 @@ function PeriksaPembayaran({ pembayaran: b, onTutup, onSelesai }) {
     <Modal judul={`Periksa pembayaran #${b.id_pembayaran}`} onTutup={onTutup} lebar={980} kunci={loading}>
       <div className="periksa">
         <div className="periksa__foto">
-          <FotoBukti src={b.bukti_pembayaran} alt={`Bukti pembayaran #${b.id_pembayaran}`} />
+          {b.metode_pembayaran === METODE_QRIS_MIDTRANS && !b.bukti_pembayaran
+            ? <div className="bukti-otomatis">Dibayar lewat QRIS Midtrans. Pembayaran sudah dicek otomatis oleh Midtrans, jadi tidak perlu diverifikasi manual.</div>
+            : <FotoBukti src={b.bukti_pembayaran} alt={`Bukti pembayaran #${b.id_pembayaran}`} />}
         </div>
 
         <div className="periksa__info">
@@ -146,6 +150,7 @@ export default function AdminPembayaran() {
       if (!diam) setData((d) => ({ ...d, status: 'loading' }));
       try {
         const res = await apiAuth('/pembayaran');
+        segarkanNotifikasiAdmin(); // lencana merah ikut diperbarui setelah verifikasi / update progres
         setData({ status: 'ok', daftar: Array.isArray(res.data) ? res.data : [], pesan: '' });
       } catch (err) {
         setData((d) => (diam && d.status === 'ok' ? d : { status: 'error', daftar: [], pesan: err.message }));
@@ -245,7 +250,11 @@ export default function AdminPembayaran() {
                 <tbody>
                   {tampil.map((b) => (
                     <tr key={b.id_pembayaran}>
-                      <td><FotoBukti src={b.bukti_pembayaran} alt={`Bukti pembayaran #${b.id_pembayaran}`} kecil /></td>
+                      <td>
+                        {b.metode_pembayaran === METODE_QRIS_MIDTRANS && !b.bukti_pembayaran
+                          ? <span className="chip chip--ok">Otomatis</span>
+                          : <FotoBukti src={b.bukti_pembayaran} alt={`Bukti pembayaran #${b.id_pembayaran}`} kecil />}
+                      </td>
                       <td><strong>#{b.id_pembayaran}</strong><small>Pesanan #{b.id_pesanan}</small></td>
                       <td>{b.nama_customer}</td>
                       <td>{b.metode_pembayaran}</td>

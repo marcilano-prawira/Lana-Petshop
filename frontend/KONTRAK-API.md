@@ -15,6 +15,10 @@ di backend. **Belum ada perubahan database** — fokus saat ini frontend dulu.
 | Kirim bukti bayar (juga kirim ulang jika ditolak) | `POST /pembayaran` |
 | Daftar pembayaran | `GET /pembayaran` (customer: miliknya, admin: semua) |
 | Verifikasi admin | `PATCH /pembayaran/:id/verifikasi` dengan `{ "status_pembayaran": "TERVERIFIKASI" \| "DITOLAK" }` |
+| QRIS otomatis aktif? | `GET /pembayaran/qris/info` → `{ aktif, mode }` |
+| Buat QRIS Midtrans | `POST /pembayaran/qris` `{ id_pesanan }` → `{ order_id, total_harga, status, kedaluwarsa, qr_gambar, qr_url_simulator }` |
+| Status QRIS (dicek tiap 5 detik) | `GET /pembayaran/qris/:idPesanan` → `status`: `PENDING` / `LUNAS` / `KEDALUWARSA` / `GAGAL` |
+| Notifikasi admin (lencana merah, dicek tiap 20 detik) | `GET /notifikasi/admin` → `{ pembayaran_menunggu, pesanan_perlu_diproses, total }` (khusus ADMIN) |
 | Progres pesanan | `GET /progress/pesanan/:id` |
 | **Admin** — update progres | `POST /progress/pesanan/:id` `{ status_progress, keterangan? }` (hanya pesanan `DIPROSES`; status "Selesai" menutup pesanan) |
 | **Admin** — paket grooming | `POST /paket-grooming`, `PUT /paket-grooming/:id`, `DELETE /paket-grooming/:id` (409 jika paket sudah dipakai pesanan) |

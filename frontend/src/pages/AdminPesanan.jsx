@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { segarkanNotifikasiAdmin } from '../lib/notifikasiAdmin.js';
 import { Link, useSearchParams } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
 import FotoBukti from '../components/FotoBukti.jsx';
@@ -210,6 +211,7 @@ export default function AdminPesanan() {
       if (!diam) setData((d) => ({ ...d, status: 'loading' }));
       try {
         const [rp, rb] = await Promise.all([apiAuth('/pesanan'), apiAuth('/pembayaran')]);
+        segarkanNotifikasiAdmin(); // lencana merah ikut diperbarui setelah verifikasi / update progres
         const bayar = {};
         (Array.isArray(rb.data) ? rb.data : []).forEach((b) => { bayar[b.id_pesanan] = b; });
         setData({ status: 'ok', pesanan: Array.isArray(rp.data) ? rp.data : [], bayar, pesan: '' });

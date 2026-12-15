@@ -4,8 +4,9 @@ import Pesanan from '../models/Pesanan.js';
 import PetHotel from '../models/PetHotel.js';
 
 export default class PesananService {
-  constructor({ pesananRepository, petRepository, paketRepository, hotelRepository, progressRepository }) {
+  constructor({ pesananRepository, petRepository, paketRepository, hotelRepository, progressRepository, qrisService = null }) {
     this.pesananRepository = pesananRepository;
+    this.qrisService = qrisService;
     this.petRepository = petRepository;
     this.paketRepository = paketRepository;
     this.hotelRepository = hotelRepository;
@@ -98,6 +99,8 @@ export default class PesananService {
     if (pesanan.status_pesanan !== Pesanan.STATUS.MENUNGGU) {
       throw new AppError('Pesanan tidak dapat dibatalkan karena sudah diproses/selesai/dibatalkan', 409);
     }
+    // QRIS Midtrans yang belum dibayar ikut dihentikan agar tidak bisa dibayar lagi
+    if (this.qrisService) await this.qrisService.hentikanAktif(id);
     return db.transaction(async (client) => {
       await this.pesananRepository.updateStatus(id, Pesanan.STATUS.DIBATALKAN, client);
       await this.progressRepository.create({

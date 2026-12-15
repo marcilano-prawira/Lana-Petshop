@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import Ikon from './Ikon.jsx';
 import { Link } from 'react-router-dom';
 import { Notice } from './ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -76,7 +77,7 @@ export function PilihPet({ data, nilai, onChange, errors, tampilkanError, disabl
               onChange={(e) => onChange(e.target.value)}
               disabled={disabled}
             />
-            <span className="pilihan__ikon" aria-hidden="true">🐾</span>
+            <span className="pilihan__ikon" aria-hidden="true"><Ikon nama="jejak" ukuran={22} /></span>
             <span>
               <strong>{p.nama_pet}</strong>
               {infoPet(p) && <small>{infoPet(p)}</small>}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Ikon from '../components/Ikon.jsx';
 import AppShell from '../components/AppShell.jsx';
 import { Field, Notice } from '../components/ui.jsx';
 import { JudulHalaman, KhususPelanggan, usePetSaya } from '../components/Pesanan.jsx';
@@ -102,7 +103,7 @@ export default function HewanSaya() {
               <ul className="daftar-hewan">
                 {petData.pets.map((p) => (
                   <li key={p.id_pet}>
-                    <span className="pilihan__ikon" aria-hidden="true">🐾</span>
+                    <span className="pilihan__ikon" aria-hidden="true"><Ikon nama="jejak" ukuran={22} /></span>
                     <div>
                       <strong>{p.nama_pet}</strong>
                       {info(p) && <small>{info(p)}</small>}

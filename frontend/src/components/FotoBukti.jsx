@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Ikon from './Ikon.jsx';
 import { Modal, sumberGambar } from './ui.jsx';
 
 // Menampilkan foto bukti pembayaran. Klik untuk memperbesar.
@@ -26,7 +27,7 @@ export default function FotoBukti({ src, alt = 'Bukti pembayaran', kecil = false
       <button type="button" className={`foto-bukti ${kecil ? 'foto-bukti--kecil' : ''}`} onClick={() => setBesar(true)}
         aria-label={`${alt}, klik untuk memperbesar`}>
         <img src={gambar} alt={alt} />
-        <span className="foto-bukti__zoom" aria-hidden="true">🔍 Perbesar</span>
+        <span className="foto-bukti__zoom" aria-hidden="true"><Ikon nama="perbesar" ukuran={14} tebal={2.5} /> Perbesar</span>
       </button>
       {besar && (
         <Modal judul={alt} onTutup={() => setBesar(false)} lebar={1000}>

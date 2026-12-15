@@ -4,8 +4,9 @@ import Pembayaran from '../models/Pembayaran.js';
 import Pesanan from '../models/Pesanan.js';
 
 export default class PembayaranService {
-  constructor({ pembayaranRepository, pesananRepository, progressRepository }) {
+  constructor({ pembayaranRepository, pesananRepository, progressRepository, qrisService = null }) {
     this.pembayaranRepository = pembayaranRepository;
+    this.qrisService = qrisService;
     this.pesananRepository = pesananRepository;
     this.progressRepository = progressRepository;
   }
@@ -34,6 +35,10 @@ export default class PembayaranService {
     if (sebelumnya && sebelumnya.status_pembayaran !== Pembayaran.STATUS.DITOLAK) {
       throw new AppError('Pesanan ini sudah memiliki pembayaran', 409);
     }
+
+    // Customer memilih upload bukti manual: QRIS Midtrans yang masih aktif dihentikan
+    // supaya pesanan tidak terbayar dua kali.
+    if (this.qrisService) await this.qrisService.hentikanAktif(pembayaran.id_pesanan);
 
     return db.transaction(async (client) => {
       const hasil = sebelumnya
