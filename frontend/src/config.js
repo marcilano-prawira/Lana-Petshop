@@ -49,6 +49,6 @@ export const SARAN_PROGRESS = {
 //   TikTok   : https://www.tiktok.com/@username_toko
 export const SOSIAL_MEDIA = [
   { nama: 'WhatsApp', url: '', petunjuk: 'Chat kami di WhatsApp' },
-  { nama: 'Instagram', url: 'https://www.instagram.com/thempa.jpg?gwpx=ZWNiYXl6YjBwYXI4', petunjuk: 'Ikuti Instagram kami' },
+  { nama: 'Instagram', url: 'https://www.instagram.com/lanapetshopcimahi/?hl=id', petunjuk: 'Ikuti Instagram kami' },
   { nama: 'TikTok', url: '', petunjuk: 'Tonton TikTok kami' },
 ];
