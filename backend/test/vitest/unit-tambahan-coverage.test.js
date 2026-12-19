@@ -620,3 +620,321 @@ describe('PembayaranService.bayar() – cabang awal', () => {
     expect((await buat(PSN()).bayar(CUSTOMER, BODY)).total_harga).toBe(50000);
   });
 });
+
+/* ==================================================================
+ * Putaran ketiga – menutup SEMUA baris & cabang yang masih tersisa (target coverage 100%)
+ * ================================================================== */
+import Customer from '../../src/models/Customer.js';
+import PaketGrooming from '../../src/models/PaketGrooming.js';
+import Pembayaran from '../../src/models/Pembayaran.js';
+import Pet from '../../src/models/Pet.js';
+import ProgressLayanan from '../../src/models/ProgressLayanan.js';
+import User from '../../src/models/User.js';
+
+describe('Model: cabang validasi yang belum tersentuh', () => {
+  const kode = (fn) => errorDari(fn).statusCode;
+  const akun = { username: 'pelanggan', password: 'Rahasia#123' };
+  it('[Negative] Customer: nama kosong / bukan teks, nama 101 karakter, no HP kosong -> 400', () => {
+    expect(kode(() => new Customer({ ...akun, no_hp_customer: '081234567890' }).validasiRegistrasi())).toBe(400);
+    expect(kode(() => new Customer({ ...akun, nama_customer: 'n'.repeat(101), no_hp_customer: '081234567890' }).validasiRegistrasi())).toBe(400);
+    expect(kode(() => new Customer({ ...akun, nama_customer: 'Budi' }).validasiRegistrasi())).toBe(400);
+  });
+  it('[Negative] PaketGrooming: jenis paket kosong / bukan teks -> 400', () => {
+    expect(kode(() => new PaketGrooming({ nama_layanan: 'Basic', harga_paket: 1 }).validasi())).toBe(400);
+    expect(kode(() => new PaketGrooming({ jenis_paket: 'Basic', harga_paket: 1 }).validasi())).toBe(400);
+  });
+  it('[Negative] Pembayaran: id_pesanan kosong, metode bukan teks, metode 31 karakter -> 400', () => {
+    expect(kode(() => new Pembayaran({ metode_pembayaran: 'Transfer' }).validasi())).toBe(400);
+    expect(kode(() => new Pembayaran({ id_pesanan: 'PSN1' }).validasi())).toBe(400);
+    expect(kode(() => new Pembayaran({ id_pesanan: 'PSN1', metode_pembayaran: 'm'.repeat(31) }).validasi())).toBe(400);
+  });
+  it('[Negative] Pesanan grooming tanpa paket -> 400; [Positive] total pesanan hotel dihitung dari durasi', () => {
+    expect(kode(() => new Pesanan({ id_pet: 'PET1', jenis_pesanan: 'GROOMING' }).validasi())).toBe(400);
+    expect(() => new Pesanan({ id_pet: 'PET1', jenis_pesanan: 'HOTEL' }).validasi()).not.toThrow();
+    expect(Pesanan.hitungTotal({ jenis_pesanan: 'HOTEL', jam_checkin: '2026-12-20T09:00', jam_checkout: '2026-12-22T09:00', tarif_per_hari: '75000' })).toBe(150000);
+  });
+  it.each([
+    ['nama kosong', { jenis_pet: 'Kucing' }],
+    ['nama 101 karakter', { nama_pet: 'n'.repeat(101), jenis_pet: 'Kucing' }],
+    ['jenis kosong', { nama_pet: 'Mochi' }],
+    ['jenis 51 karakter', { nama_pet: 'Mochi', jenis_pet: 'j'.repeat(51) }],
+    ['ras bukan teks', { nama_pet: 'Mochi', jenis_pet: 'Kucing', ras_pet: 123 }],
+    ['ras 101 karakter', { nama_pet: 'Mochi', jenis_pet: 'Kucing', ras_pet: 'r'.repeat(101) }],
+    ['alergi bukan teks', { nama_pet: 'Mochi', jenis_pet: 'Kucing', alergi: 5 }],
+  ])('[Negative] Pet: %s -> 400', (_, data) => { expect(kode(() => new Pet(data).validasi())).toBe(400); });
+  it('[Positive] Pet: ras & alergi berupa teks diterima (ras dari kolom database ras_hewan)', () => {
+    expect(() => new Pet({ nama_pet: 'Mochi', jenis_pet: 'Kucing', ras_hewan: 'Persia', alergi: 'Udang' }).validasi()).not.toThrow();
+  });
+  it('[Edge] PetHotel tanpa tanggal -> 400; ProgressLayanan & User dengan nilai bukan teks -> 400', () => {
+    expect(kode(() => new PetHotel({ tarif_per_hari: 75000 }).validasi())).toBe(400);
+    expect(kode(() => new ProgressLayanan({ status_progress: undefined }).validasi())).toBe(400);
+    expect(kode(() => new User({ username: 12345, password: 'Rahasia#123' }).validasiAkun())).toBe(400);
+  });
+  it('[Negative] Profil.validasiUsername & validasiAlamat: nilai bukan teks -> 400; [Edge] alamat null -> null', () => {
+    expect(kode(() => Profil.validasiUsername(12345))).toBe(400);
+    expect(Profil.validasiAlamat(null)).toBeNull();
+    expect(kode(() => Profil.validasiAlamat(12345))).toBe(400);
+  });
+  it.each([
+    ['kosong', ''],
+    ['mengandung spasi', 'Rahasia #123'],
+    ['lebih dari 72 byte', `Aa1#${'x'.repeat(70)}`],
+    ['tanpa huruf kecil', 'RAHASIA#123'],
+    ['karakter sama berulang 4x', 'Raaaa#123'],
+  ])('[Negative] Profil.validasiPasswordBaru: %s -> 400', (_, pw) => { expect(kode(() => Profil.validasiPasswordBaru(pw, 'budi'))).toBe(400); });
+  it('[Negative] password baru mengandung username -> 400; [Edge] username null tidak dicek', () => {
+    expect(errorDari(() => Profil.validasiPasswordBaru('Budiman#123', 'budiman')).message).toMatch(/username/);
+    expect(Profil.validasiPasswordBaru('Rahasia#123', null)).toBe('Rahasia#123');
+  });
+  it('[Negative] Profil.validasiFoto: bukan data URL, isi kosong, lebih dari 200 KB -> 400', () => {
+    expect(kode(() => Profil.validasiFoto('https://contoh.com/foto.jpg'))).toBe(400);
+    expect(errorDari(() => Profil.validasiFoto('data:image/png;base64,A')).message).toMatch(/kosong/);
+    const besar = Buffer.alloc(210 * 1024, 0xff).toString('base64');
+    expect(errorDari(() => Profil.validasiFoto(`data:image/jpeg;base64,${besar}`)).message).toMatch(/terlalu besar/);
+  });
+});
+
+describe('PembatasPercobaan: konstruktor default & semua cabang periksa()', () => {
+  it('[Positive] pengaturan bawaan: 5x salah dalam 15 menit -> terkunci', () => {
+    const p = new PembatasPercobaan();
+    expect([p.maksGagal, p.jendelaMs, p.kunciMs]).toEqual([5, 15 * 60_000, 15 * 60_000]);
+    for (let i = 0; i < 5; i++) p.catatGagal('USR1');
+    expect(errorDari(() => p.periksa('USR1')).statusCode).toBe(429);
+  });
+  it('[Edge] salah sekali lalu jendela waktu lewat -> catatan dihapus; masih dalam jendela -> catatan disimpan', () => {
+    let kini = 0;
+    const p = new PembatasPercobaan({ maksGagal: 2, jendelaMs: 100, kunciMs: 100, sekarang: () => kini });
+    p.catatGagal('A');
+    kini = 50;
+    p.periksa('A');           // masih dalam jendela: catatan tetap
+    p.catatGagal('A');        // salah ke-2 -> terkunci
+    expect(errorDari(() => p.periksa('A')).statusCode).toBe(429);
+    p.reset('A');
+    p.catatGagal('A');
+    kini = 500;
+    p.periksa('A');           // jendela lewat: catatan dihapus
+    p.catatGagal('A');        // dihitung dari nol lagi, belum terkunci
+    expect(() => p.periksa('A')).not.toThrow();
+  });
+  it('[Edge] pembersihan memori membuang catatan lama yang tidak terkunci', () => {
+    let kini = 0;
+    const p = new PembatasPercobaan({ maksGagal: 5, jendelaMs: 10, kunciMs: 10, sekarang: () => kini });
+    p.catatGagal('lama');     // tidak terkunci, jendela berakhir di t=10
+    kini = 1000;
+    for (let i = 0; i < 1001; i++) p.catatGagal(`akun-${i}`);
+    expect(() => p.periksa('lama')).not.toThrow();
+  });
+});
+
+describe('Service: cabang 404 / nilai kosong yang belum teruji', () => {
+  it('[Negative] login akun tidak terdaftar -> 401 tanpa membandingkan password', async () => {
+    const svc = new AuthService({ userRepository: { findByUsername: async () => null }, tokenService: new TokenService() });
+    await ditolak(svc.login({ username: 'hantu', password: 'Rahasia#123' }), 401);
+  });
+  it('[Negative] edit profil saat akun sudah tidak ada -> 401', async () => {
+    const svc = new AuthService({ userRepository: { findByIdDenganPassword: async () => null }, tokenService: new TokenService() });
+    await ditolak(svc.perbaruiProfil(CUSTOMER, { foto_profil: null }), 401);
+  });
+  it('[Negative] verifikasi tanpa status -> 400; pembayaran tidak ada -> 404', async () => {
+    const svc = new PembayaranService({ pembayaranRepository: { findById: async () => null } });
+    await ditolak(svc.verifikasi(ADMIN, 'PAY0', {}), 400);
+    await ditolak(svc.verifikasi(ADMIN, 'PAY0', { status_pembayaran: 'TERVERIFIKASI' }), 404);
+  });
+  it('[Edge] tarif hotel tidak diatur di .env -> memakai tarif bawaan Rp75.000', () => {
+    vi.stubEnv('HOTEL_TARIF_PER_HARI', '');
+    expect(new PesananService({}).tarifHotelPerHari).toBe(75000);
+    vi.unstubAllEnvs();
+  });
+  it('[Edge] ubah hanya jam check-in -> jam check-out lama dipakai; hapus tanpa layanan QRIS', async () => {
+    const lama = { id_hotel: 'HTL1', id_pesanan: 'PSN2', jam_checkin: new Date(besok()), jam_checkout: new Date(besok(48)), tarif_per_hari: '75000' };
+    const update = vi.fn(async () => {});
+    const hapus = vi.fn(async () => {});
+    const svc = new PetHotelService({
+      hotelRepository: { findDetailById: async () => lama, update },
+      pesananRepository: { delete: hapus },
+      pembayaranRepository: { findByPesanan: async () => null },
+    });
+    await svc.edit('HTL1', { jam_checkin: besok(2) });
+    expect(update.mock.calls[0][1].jam_checkout.getTime()).toBe(lama.jam_checkout.getTime());
+    await svc.hapus('HTL1');
+    expect(hapus).toHaveBeenCalledOnce();
+  });
+  it('[Negative] progres: pesanan tidak ada -> 404 (lihat & update); pesanan SELESAI -> 409', async () => {
+    const kosong = new ProgressService({ pesananRepository: { findDetailById: async () => null } });
+    await ditolak(kosong.lihatByPesanan(ADMIN, 'PSN0'), 404);
+    await ditolak(kosong.update(ADMIN, 'PSN0', { status_progress: 'Mandi' }), 404);
+    const selesai = new ProgressService({ pesananRepository: { findDetailById: async () => ({ id_pesanan: 'PSN1', status_pesanan: 'SELESAI' }) } });
+    await expect(selesai.update(ADMIN, 'PSN1', { status_progress: 'Mandi' })).rejects.toThrow(/sudah selesai atau dibatalkan/);
+  });
+});
+
+describe('MidtransClient: cabang yang tersisa', () => {
+  const klien = () => new MidtransClient({ serverKey: 'K', baseUrl: 'http://midtrans.palsu' });
+  it('[Edge] server key null -> dianggap tidak aktif', () => {
+    expect(new MidtransClient({ serverKey: null }).aktif).toBe(false);
+  });
+  it('[Edge] jawaban Midtrans bukan JSON -> dianggap kosong, pesan memakai kode HTTP', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ status: 500, json: async () => { throw new SyntaxError('bukan JSON'); } });
+    await expect(klien().buatQris({ orderId: 'Q', total: 1, namaItem: 'x', idItem: 'x' })).rejects.toThrow(/kode 500/);
+    await expect(klien().cekStatus('Q')).rejects.toThrow(/kode 500/);
+  });
+  it('[Edge] ditolak tanpa status_message -> pesan memakai status_code Midtrans', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ status: 200, json: async () => ({ status_code: '406' }) });
+    await expect(klien().buatQris({ orderId: 'Q', total: 1, namaItem: 'x', idItem: 'x' })).rejects.toThrow(/kode 406/);
+    await expect(klien().cekStatus('Q')).rejects.toThrow(/kode 406/);
+  });
+  it('[Negative] signature: Midtrans tidak aktif atau data notifikasi tidak lengkap -> tidak valid', () => {
+    expect(new MidtransClient({ serverKey: '' }).signatureValid({ order_id: 'A', status_code: '200', gross_amount: '1', signature_key: 'x' })).toBe(false);
+    expect(klien().signatureValid({ status_code: '200', gross_amount: '1', signature_key: 'x' })).toBe(false);
+  });
+});
+
+describe('PembayaranQrisService: semua cabang yang tersisa', () => {
+  const USER = { id_user: 'USR0003', username: 'budi' };
+  const PSN = (x = {}) => ({ id_pesanan: 'PSN1', id_user: 'USR0003', status_pesanan: 'MENUNGGU', jenis_pesanan: 'GROOMING', harga_paket: '50000', nama_layanan: 'Basic', nama_customer: 'Budi', ...x });
+  const TRX = (x = {}) => ({ order_id: 'PSN1-1', id_pesanan: 'PSN1', id_user: 'USR0003', total_harga: 50000, status: 'PENDING', dibuat: new Date(), kedaluwarsa: new Date(Date.now() + 10 * 60_000), qr_string: 'QR', ...x });
+  const ST = (s, x = {}) => ({ transaction_status: s, gross_amount: '50000.00', transaction_id: 'T-1', ...x });
+  const rakit = ({ pesanan = PSN(), trx = null, pending = [], status = null, hentikan = { status_code: '407', transaction_status: 'expire' }, buatQris = null, pendingError = null, segarPesanan = null } = {}) => {
+    const midtrans = Object.assign(new MidtransClient({ serverKey: 'SB-KEY' }), {
+      buatQris: vi.fn(async () => buatQris ?? { qr_string: 'QR-BARU', transaction_status: 'pending', expiry_time: '2099-01-01 00:00:00' }),
+      cekStatus: typeof status === 'function' ? vi.fn(status) : vi.fn(async () => status),
+      hentikan: typeof hentikan === 'function' ? vi.fn(hentikan) : vi.fn(async () => hentikan),
+    });
+    let baris = trx;
+    const repo = {
+      findTerbaruByPesanan: async () => baris, findById: async () => baris, findByIdForUpdate: async () => baris,
+      findPendingByPesanan: async () => { if (pendingError) throw pendingError; return pending; },
+      create: vi.fn(async (t) => t),
+      updateStatus: vi.fn(async (id, u) => { baris = { ...baris, ...u }; return baris; }),
+    };
+    const progres = vi.fn(async () => {});
+    const pesananStatus = vi.fn(async () => {});
+    const svc = new PembayaranQrisService({
+      midtrans, transaksiRepository: repo,
+      pembayaranRepository: { findByPesanan: async () => null, catatLunasOtomatis: vi.fn(async () => {}) },
+      pesananRepository: { findDetailById: async () => segarPesanan ?? pesanan, updateStatus: pesananStatus },
+      progressRepository: { create: progres },
+    });
+    return { svc, midtrans, repo, progres, pesananStatus };
+  };
+  const diam = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+
+  it('[Negative] id_pesanan kosong -> 400; pesanan tidak ada -> 404; milik orang lain -> 403', async () => {
+    await ditolak(rakit().svc.buat(USER, ''), 400);
+    const kosong = new PembayaranQrisService({ midtrans: new MidtransClient({ serverKey: 'K' }), pesananRepository: { findDetailById: async () => null } });
+    await ditolak(kosong.status(USER, 'PSN0'), 404);
+    await ditolak(rakit({ pesanan: PSN({ id_user: 'USR0004' }) }).svc.buat(USER, 'PSN1'), 403);
+  });
+  it('[Negative] QR terakhir sudah LUNAS -> 409; sedang BERMASALAH -> 409', async () => {
+    await expect(rakit({ trx: TRX({ status: 'LUNAS' }) }).svc.buat(USER, 'PSN1')).rejects.toThrow(/sudah dibayar/);
+    await expect(rakit({ trx: TRX({ status: 'BERMASALAH' }) }).svc.buat(USER, 'PSN1')).rejects.toThrow(/diperiksa admin/);
+  });
+  it('[Edge] QR lama hampir kedaluwarsa -> dihentikan, lalu QR baru dibuat (nama item & pelanggan default)', async () => {
+    const { svc, midtrans, repo } = rakit({
+      pesanan: PSN({ jenis_pesanan: 'HOTEL', nama_customer: null, harga_paket: null, jam_checkin: '2026-12-20T09:00', jam_checkout: '2026-12-21T09:00', tarif_per_hari: '50000' }),
+      trx: TRX({ kedaluwarsa: new Date(Date.now() + 10_000) }), status: ST('pending'),
+      buatQris: { qr_string: 'QR-BARU', actions: [{ name: 'generate-qr-code', url: 'https://qr.palsu/1.png' }], expiry_time: 'bukan tanggal' },
+    });
+    const r = await svc.buat({ id_user: 'USR0003', username: null }, 'PSN1');
+    expect(midtrans.hentikan).toHaveBeenCalledWith('PSN1-1');
+    const kirim = midtrans.buatQris.mock.calls[0][0];
+    expect([kirim.namaItem, kirim.pelanggan.first_name]).toEqual(['Pet Hotel', 'Pelanggan']);
+    const baru = repo.create.mock.calls[0][0];
+    expect(baru).toMatchObject({ qr_url: 'https://qr.palsu/1.png', status_midtrans: 'pending', transaction_id: null });
+    expect(baru.kedaluwarsa.getTime()).toBeGreaterThan(Date.now());
+    expect(r.qr_url_simulator).toBe('https://qr.palsu/1.png');
+  });
+  it('[Edge] grooming tanpa nama layanan -> nama item "Grooming"', async () => {
+    const { svc, midtrans } = rakit({ pesanan: PSN({ nama_layanan: null }) });
+    await svc.buat(USER, 'PSN1');
+    expect(midtrans.buatQris.mock.calls[0][0].namaItem).toBe('Grooming');
+  });
+  it('[Negative] QR lama ternyata sudah dibayar saat akan diganti -> 409', async () => {
+    let n = 0;
+    const { svc } = rakit({
+      trx: TRX({ total_harga: 40000 }),
+      status: async () => (n++ === 0 ? ST('pending', { gross_amount: '40000.00' }) : ST('settlement', { gross_amount: '40000.00' })),
+      hentikan: ST('settlement'),
+    });
+    await expect(svc.buat(USER, 'PSN1')).rejects.toThrow(/sudah dibayar/);
+  });
+  it('[Edge] status(): QR yang sudah tidak PENDING tidak dicek ulang ke Midtrans', async () => {
+    const { svc, midtrans } = rakit({ trx: TRX({ status: 'KEDALUWARSA' }) });
+    expect((await svc.status(USER, 'PSN1')).qr_string).toBeNull();
+    expect(midtrans.cekStatus).not.toHaveBeenCalled();
+  });
+  it('[Edge] Midtrans belum mengenal QR: umur > 1 menit -> GAGAL; masih baru -> tetap PENDING', async () => {
+    const tua = rakit({ trx: TRX({ dibuat: new Date(Date.now() - 120_000) }), status: null });
+    expect((await tua.svc.status(USER, 'PSN1')).status).toBe('GAGAL');
+    const muda = rakit({ trx: TRX(), status: null });
+    expect((await muda.svc.status(USER, 'PSN1')).status).toBe('PENDING');
+  });
+  it('[Edge] webhook tanpa body -> 403; webhook untuk QR yang sudah GAGAL & tidak dikenal Midtrans -> tidak diubah', async () => {
+    await ditolak(rakit().svc.notifikasi(undefined), 403);
+    const { svc } = rakit({ trx: TRX({ status: 'GAGAL' }), status: null });
+    const sig = crypto.createHash('sha512').update('PSN1-1200' + '50000.00' + 'SB-KEY').digest('hex');
+    expect(await svc.notifikasi({ order_id: 'PSN1-1', status_code: '200', gross_amount: '50000.00', signature_key: sig })).toMatchObject({ status: 'GAGAL' });
+  });
+  it('[Negative] hentikanAktif: error database selain 42P01 diteruskan', async () => {
+    await expect(rakit({ pendingError: errDb('08006') }).svc.hentikanAktif('PSN1')).rejects.toMatchObject({ code: '08006' });
+  });
+  it('[Edge] hentikanAktif: status tidak bisa dicek (502) -> tetap dihentikan; error lain -> diteruskan', async () => {
+    diam();
+    const putus = rakit({ trx: TRX(), pending: [TRX()], status: async () => { throw new AppError('putus', 502); } });
+    await putus.svc.hentikanAktif('PSN1');
+    expect(putus.midtrans.hentikan).toHaveBeenCalledOnce();
+    const rusak = rakit({ trx: TRX(), pending: [TRX()], status: async () => { throw new AppError('rusak', 500); } });
+    await ditolak(rusak.svc.hentikanAktif('PSN1'), 500);
+  });
+  it('[Edge] hentikanAktif: QR ternyata sudah kedaluwarsa -> dilewati, tidak dihentikan', async () => {
+    const { svc, midtrans } = rakit({ trx: TRX(), pending: [TRX()], status: ST('expire') });
+    await svc.hentikanAktif('PSN1');
+    expect(midtrans.hentikan).not.toHaveBeenCalled();
+  });
+  it('[Negative] hentikanAktif: dibayar tepat saat dihentikan -> 409', async () => {
+    let n = 0;
+    const { svc } = rakit({ trx: TRX(), pending: [TRX()], status: async () => (n++ === 0 ? ST('pending') : ST('settlement')), hentikan: ST('settlement') });
+    await ditolak(svc.hentikanAktif('PSN1'), 409);
+  });
+  it.each([
+    ['Midtrans error saat dihentikan', async () => { throw new AppError('putus', 502); }],
+    ['jawaban tanpa transaction_status (pakai status_message)', { status_code: '500', status_message: 'Error' }],
+    ['jawaban tanpa transaction_status maupun status_message', { status_code: '500' }],
+    ['settlement tetapi status ulang belum lunas', ST('settlement')],
+  ])('[Edge] penghentian tidak terkonfirmasi (%s) -> QR tetap PENDING', async (_, jawab) => {
+    diam();
+    const { svc, repo } = rakit({ trx: TRX(), pending: [TRX()], status: ST('pending'), hentikan: jawab });
+    await svc.hentikanAktif('PSN1');
+    expect(repo.updateStatus).not.toHaveBeenCalled();
+  });
+  it('[Edge] Midtrans hanya mengirim status_code 407 -> QR ditandai GAGAL dengan status "expire"', async () => {
+    const { svc, repo } = rakit({ trx: TRX(), pending: [TRX()], status: ST('pending'), hentikan: { status_code: '407' } });
+    await svc.hentikanAktif('PSN1');
+    expect(repo.updateStatus.mock.calls[0][1]).toMatchObject({ status: 'GAGAL', status_midtrans: 'expire' });
+  });
+  it('[Edge] QR dibayar setelah pesanan DIBATALKAN -> progres "Perlu Pengembalian Dana", status pesanan tidak diubah', async () => {
+    const { svc, progres, pesananStatus } = rakit({ trx: TRX(), status: ST('settlement'), segarPesanan: PSN({ status_pesanan: 'DIBATALKAN' }) });
+    await svc.status(USER, 'PSN1');
+    expect(progres.mock.calls[0][0]).toMatchObject({ status_progress: 'Perlu Pengembalian Dana' });
+    expect(progres.mock.calls[0][0].keterangan).toContain('T-1');
+    expect(pesananStatus).not.toHaveBeenCalled();
+  });
+  it('[Edge] dibatalkan & tanpa transaction_id -> keterangan memakai order_id', async () => {
+    const { svc, progres } = rakit({ trx: TRX(), status: { transaction_status: 'settlement', gross_amount: '50000.00' }, segarPesanan: PSN({ status_pesanan: 'DIBATALKAN' }) });
+    await svc.status(USER, 'PSN1');
+    expect(progres.mock.calls[0][0].keterangan).toContain('PSN1-1');
+  });
+  it('[Edge] lunas tanpa transaction_id & pesanan sudah DIPROSES -> keterangan memakai order_id, status tidak diubah lagi', async () => {
+    const { svc, progres, pesananStatus } = rakit({ trx: TRX(), status: { transaction_status: 'settlement', gross_amount: '50000.00' }, segarPesanan: PSN({ status_pesanan: 'DIPROSES' }) });
+    await svc.status(USER, 'PSN1');
+    expect(progres.mock.calls[0][0]).toMatchObject({ status_progress: 'Pembayaran Terverifikasi' });
+    expect(progres.mock.calls[0][0].keterangan).toContain('PSN1-1');
+    expect(pesananStatus).not.toHaveBeenCalled();
+  });
+  it('[Edge] nominal berbeda tanpa transaction_id -> catatan "Pembayaran Perlu Dicek" memakai order_id', async () => {
+    const { svc, progres } = rakit({ trx: TRX(), status: { transaction_status: 'settlement', gross_amount: '45000.00' } });
+    await svc.status(USER, 'PSN1');
+    expect(progres.mock.calls[0][0]).toMatchObject({ status_progress: 'Pembayaran Perlu Dicek' });
+    expect(progres.mock.calls[0][0].keterangan).toContain('PSN1-1');
+  });
+});

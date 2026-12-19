@@ -12,7 +12,7 @@ export default defineConfig({
     restoreMocks: true,
     coverage: {
       provider: 'v8',
-      include: ['src/models/**', 'src/services/**', 'src/middlewares/**', 'src/utils/**'],
+      include: ['src/**'],
       reporter: ['text', 'html'],
       reportsDirectory: 'coverage',
     },

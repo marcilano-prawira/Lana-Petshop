@@ -10,7 +10,7 @@ Code coverage: **@vitest/coverage-v8**, laporan HTML (setara `--coverage-html` d
 |---|---|
 | 1. Unit test ≥ 5 fungsi penting, masing-masing positive, negative, edge case | `backend/test/vitest/unit-modul7.test.js` (9 fungsi, 37 test) |
 | 2. Mock/stub untuk ketergantungan antar-unit (database / service lain) | `vi.mock()` untuk modul database; `vi.fn()` untuk repository dan layanan QRIS; `vi.spyOn(globalThis, 'fetch')` untuk API Midtrans |
-| 3. Coverage report, analisis bagian yang belum tercakup, tambah test | `npm run test:coverage` → `backend/coverage/index.html`; test tambahan di `backend/test/vitest/unit-tambahan-coverage.test.js` (119 test) |
+| 3. Coverage report, analisis bagian yang belum tercakup, tambah test | `npm run test:coverage` → `backend/coverage/index.html`; test tambahan di `backend/test/vitest/unit-tambahan-coverage.test.js` (174 test), `unit-repository-controller.test.js` (80 test), dan `unit-database.test.js` (7 test) |
 | 4. Commit test + konfigurasi sebagai automated regression | `backend/vitest.config.js`, `backend/package.json`, `.github/workflows/backend-test.yml` |
 
 ## 2. Langkah pengerjaan
@@ -29,7 +29,7 @@ Code coverage: **@vitest/coverage-v8**, laporan HTML (setara `--coverage-html` d
    - `include` → hanya file di `test/vitest/` yang dijalankan Vitest. File `*.test.mjs` lain memakai node:test.
    - `env` → nilai `JWT_SECRET` tiruan, sehingga test tidak butuh file `.env`.
    - `restoreMocks: true` → semua mock dikembalikan seperti semula setelah setiap test.
-   - `coverage` → provider `v8`, folder yang diukur (`models`, `services`, `middlewares`, `utils`), reporter `text` dan `html`.
+   - `coverage` → provider `v8`, folder yang diukur (seluruh `src`), reporter `text` dan `html`.
 4. **Tulis unit test** di `backend/test/vitest/unit-modul7.test.js`. Ada 9 fungsi penting, masing-masing diuji dengan `[Positive]`, `[Negative]`, dan `[Edge]`.
 5. **Ganti ketergantungan dengan mock/stub:**
    - Modul koneksi database diganti dengan `vi.mock('../../src/config/database.js', ...)`.
@@ -80,15 +80,15 @@ Code coverage: **@vitest/coverage-v8**, laporan HTML (setara `--coverage-html` d
 
 ## 4. Code coverage (tugas 3)
 
-Folder yang diukur: `src/models`, `src/services`, `src/middlewares`, `src/utils`, yaitu tempat logika bisnis berada.
-`src/repositories`, `src/controllers`, dan `src/routes` hanya berisi query SQL dan penerusan HTTP. Bagian itu butuh database sungguhan, sehingga diuji lewat Postman dan black box API (`npm run test:midtrans`).
+Folder yang diukur: **seluruh folder `src`**, yaitu models, services, middlewares, utils, repositories, controllers, routes, config, `app.js`, dan `container.js`.
+Repository, controller, routes, dan config database ikut diukur: database diganti mock, jadi tidak perlu PostgreSQL atau Supabase.
 
 ### Sebelum dan sesudah test tambahan
 
 | | Lines | Statements | Branches | Functions |
 |---|---|---|---|---|
-| **Sebelum** (`npm run test:coverage:sebelum`, 37 test) | 33,55% (202/602) | 29,69% | 23,83% | 38,63% |
-| **Sesudah** (`npm run test:coverage`, 156 test) | **96,17%** (579/602) | **91,71%** | **83,95%** | **97,72%** |
+| **Sebelum** (`npm run test:coverage:sebelum`, 37 test) | 20,44% (202/988) | 19,26% | 21,19% | 20,31% |
+| **Sesudah** (`npm run test:coverage`, 298 test) | **100%** (988/988) | **100%** (1116/1116) | **100%** (722/722) | **100%** (251/251) |
 
 ### Analisis bagian yang belum tercakup pada laporan awal
 
@@ -104,11 +104,15 @@ Folder yang diukur: `src/models`, `src/services`, `src/middlewares`, `src/utils`
 | `Profil.js`, `User.js`, `Customer.js`, `PembatasPercobaan.js` | 4–53% | Validasi username, alamat, foto, akun, dan penguncian percobaan password belum diuji | 10 test |
 | Fungsi `lihat()` & `lihatById()` di 7 service | 0% per fungsi | Fungsi daftar belum pernah dipanggil | 7 test |
 | `PaketGroomingService.edit/hapus`, `LaporanService` (duplikat), `PembayaranService.bayar` (cabang awal) | 39–83% | Ditemukan pada laporan coverage putaran kedua | 12 test |
+| Sisa cabang di semua file: validasi model (nilai bukan teks, batas panjang), konstruktor default `PembatasPercobaan`, jawaban Midtrans tidak lengkap/bukan JSON, QR lama dibayar saat diganti, QR dibayar setelah pesanan dibatalkan, dan sejenisnya | 96% lines / 84% branch | Ditemukan pada laporan coverage putaran ketiga | 55 test |
+| 14 repository (`UserRepository`, `PembayaranRepository`, dll.) | 26–64% | Query SQL belum pernah dipanggil test. Modul database diganti `vi.mock`, lalu dicek SQL, parameter, dan hasilnya (ditemukan / null, ada baris berubah / tidak, kolom `password_diubah_at` belum ada) | 37 test |
+| 11 controller | 69–91% | Handler HTTP belum dipanggil. Service diganti mock, lalu dicek status HTTP (200/201) dan isi respons | 43 test |
+| `config/database.js` | 50% | Pilihan koneksi Supabase vs lokal, transaksi COMMIT/ROLLBACK belum diuji. Library `pg` diganti `vi.mock` | 7 test |
+| `app.js` & routes | 95% | Halaman utama API, endpoint dengan token, endpoint publik Midtrans, dan 404 dipanggil lewat HTTP dengan database tiruan | (termasuk di baris controller) |
 
 ### Sisa yang belum tercakup
-- `PembayaranQrisService.js` (83% lines). Yang belum tercakup adalah skenario gangguan Midtrans yang jarang terjadi, misalnya QR lama ternyata dibayar tepat saat akan diganti.
-  Skenario ini sudah diuji di `test/whitebox-qris.test.mjs` (basis path, node:test) dan di black box `npm run test:midtrans`.
-- Sebagian cabang (branch) di model berupa nilai default parameter constructor (`= null`). Barisnya sudah dijalankan, tetapi tidak semua kombinasi nilai default dicoba. Ini bukan logika bisnis.
+Tidak ada. Seluruh baris, statement, cabang (branch), dan fungsi di **semua file `src`** sudah dijalankan oleh test (100%), tanpa database sungguhan.
+Laporan coverage dibuat dalam tiga putaran: analisis, tambah test, lalu ukur ulang sampai tidak ada bagian yang terlewat.
 
 ### Contoh fungsi regression test
 Rumus durasi pet hotel pernah sengaja diubah dari `Math.ceil` (bulatkan ke atas) menjadi `Math.floor` (bulatkan ke bawah) untuk percobaan.
@@ -121,7 +125,7 @@ Dari folder `backend` (cukup Node.js 22.12+, tanpa database dan tanpa `.env`):
 
 | Perintah | Isi |
 |---|---|
-| `npm test` | Semua unit test: Vitest (156) + test node:test yang sudah ada (`auth-password`, `whitebox-qris`: 45) |
+| `npm test` | Semua unit test: Vitest (298) + test node:test yang sudah ada (`auth-password`, `whitebox-qris`: 45) |
 | `npm run test:vitest` | Hanya Vitest |
 | `npm run test:vitest:watch` | Vitest mode watch: test jalan ulang setiap file disimpan |
 | `npm run test:coverage` | Vitest + laporan HTML di `backend/coverage/index.html` |
