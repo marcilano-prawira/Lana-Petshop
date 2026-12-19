@@ -1,0 +1,32 @@
+# Automated regression: setiap push / pull request, seluruh unit test backend dijalankan ulang otomatis di GitHub.
+# Hasilnya terlihat di tab "Actions" repository (centang hijau = semua lulus, silang merah = ada yang gagal).
+name: Unit Test Backend
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  unit-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Semua unit test (Vitest + node:test)
+        run: npm test
+      - name: Laporan code coverage (Vitest)
+        run: npm run test:coverage
+      - name: Simpan laporan coverage (HTML)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: backend/coverage
