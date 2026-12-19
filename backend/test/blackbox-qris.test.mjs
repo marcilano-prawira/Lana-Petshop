@@ -57,7 +57,11 @@ const api = async (method, path, token, body) => {
     body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, ...(await r.json().catch(() => ({}))) };
 };
-const login = async (u, p) => (await api('POST', '/auth/login', null, { username: u, password: p })).data.token;
+const login = async (u, p) => {
+  const res = await api('POST', '/auth/login', null, { username: u, password: p });
+  if (!res.data?.token) throw new Error(`Login gagal untuk "${u}" (status ${res.status}): ${JSON.stringify(res)}`);
+  return res.data.token;
+};
 const q1 = async (sql, p) => (await db.query(sql, p)).rows[0];
 const sig = (o, s, g) => crypto.createHash('sha512').update(`${o}${s}${g}${KEY}`).digest('hex');
 const webhook = (order_id, extra = {}) => {
@@ -66,16 +70,16 @@ const webhook = (order_id, extra = {}) => {
   return api('POST', '/midtrans/notifikasi', null, { order_id, status_code, gross_amount, signature_key: sig(order_id, status_code, gross_amount), ...extra });
 };
 
-let budi, sari, admin;
+let satrio, sari, admin;
 const pesan = async (layanan = 'LYN0001', pet = 'PET0001') =>
-  (await api('POST', '/pesanan/grooming', budi, { id_pet: pet, id_layanan: layanan })).data.id_pesanan;
-const qris = (id, tok = budi) => api('POST', '/pembayaran/qris', tok, { id_pesanan: id });
+  (await api('POST', '/pesanan/grooming', satrio, { id_pet: pet, id_layanan: layanan })).data.id_pesanan;
+const qris = (id, tok = satrio) => api('POST', '/pembayaran/qris', tok, { id_pesanan: id });
 const normal = () => Object.assign(atur, { charge: 'ok', status: 'ok', jeda: 0 });
 
 test.before(async () => {
-  budi = await login('budi', 'customer123');
+  admin = await login('admin', '4dminL@Na');
+  satrio = await login('satrio', '2j0234$ooA');
   sari = await login('sari', 'customer123');
-  admin = await login('admin', 'admin123');
 });
 test.after(async () => { server.close(); midtrans.close(); await db.pool.end(); });
 test.afterEach(normal);
@@ -86,7 +90,7 @@ test('BB-01 [ECP valid] pesanan MENUNGGU milik sendiri -> 201, QR PENDING', asyn
   assert.equal(r.status, 201); assert.equal(r.data.status, 'PENDING');
 });
 test('BB-02 [ECP invalid] id_pesanan kosong -> 400', async () => {
-  assert.equal((await api('POST', '/pembayaran/qris', budi, {})).status, 400);
+  assert.equal((await api('POST', '/pembayaran/qris', satrio, {})).status, 400);
 });
 test('BB-03 [ECP invalid] id_pesanan tidak terdaftar -> 404', async () => {
   assert.equal((await qris('PSN9999')).status, 404);
@@ -101,17 +105,17 @@ test('BB-05 [ECP invalid] tanpa token -> 401, role ADMIN -> 403', async () => {
 });
 test('BB-06 [ECP invalid] pesanan DIBATALKAN -> 409', async () => {
   const id = await pesan();
-  await api('PATCH', `/pesanan/${id}/batal`, budi);
+  await api('PATCH', `/pesanan/${id}/batal`, satrio);
   assert.equal((await qris(id)).status, 409);
 });
 test('BB-07 [ECP invalid] pesanan sudah punya pembayaran manual MENUNGGU -> 409', async () => {
   const id = await pesan();
-  await api('POST', '/pembayaran', budi, { id_pesanan: id, metode_pembayaran: 'QRIS', bukti_pembayaran: 'data:image/jpeg;base64,/9j/AA==' });
+  await api('POST', '/pembayaran', satrio, { id_pesanan: id, metode_pembayaran: 'QRIS', bukti_pembayaran: 'data:image/jpeg;base64,/9j/AA==' });
   assert.equal((await qris(id)).status, 409);
 });
 test('BB-08 [ECP valid] pembayaran manual DITOLAK -> boleh bayar QRIS, baris pembayaran jadi TERVERIFIKASI', async () => {
   const id = await pesan();
-  const m = await api('POST', '/pembayaran', budi, { id_pesanan: id, metode_pembayaran: 'QRIS', bukti_pembayaran: 'data:image/jpeg;base64,/9j/AA==' });
+  const m = await api('POST', '/pembayaran', satrio, { id_pesanan: id, metode_pembayaran: 'QRIS', bukti_pembayaran: 'data:image/jpeg;base64,/9j/AA==' });
   await api('PATCH', `/pembayaran/${m.data.id_pembayaran}/verifikasi`, admin, { status_pembayaran: 'DITOLAK' });
   const r = await qris(id);
   assert.equal(r.status, 201);
@@ -173,7 +177,7 @@ test('BB-15 [Decision table] QRIS lunas setelah pesanan dibatalkan -> pesanan te
   const id = await pesan();
   const q = await qris(id);
   atur.status = 'down';                                   // QR gagal dihentikan saat batal
-  const b = await api('PATCH', `/pesanan/${id}/batal`, budi);
+  const b = await api('PATCH', `/pesanan/${id}/batal`, satrio);
   normal();
   if (b.status !== 200) { await db.query("UPDATE pesanan SET status_pesanan='DIBATALKAN' WHERE id_pesanan=$1", [id]); }
   trx.get(q.data.order_id).status = 'settlement';
@@ -188,7 +192,7 @@ test('BB-16 [BVA] nominal dibayar total-1 / total+1 -> BERMASALAH (tidak lunas);
     const id = await pesan('LYN0003'); // Rp50.000
     const q = await qris(id);
     Object.assign(trx.get(q.data.order_id), { status: 'settlement', bayar });
-    const r = await api('GET', `/pembayaran/qris/${id}`, budi);
+    const r = await api('GET', `/pembayaran/qris/${id}`, satrio);
     assert.equal(r.data.status, harap, `bayar ${bayar}`);
     const pb = await q1('SELECT status_pembayaran FROM pembayaran WHERE id_pesanan=$1', [id]);
     assert.equal(pb?.status_pembayaran, harap === 'LUNAS' ? 'TERVERIFIKASI' : undefined);
@@ -206,7 +210,7 @@ test('BB-17 [BVA] QR aktif sisa 31 detik -> dipakai ulang; sisa 29 detik -> QR b
 });
 test('BB-18 [BVA] pet hotel 24 jam tepat vs 24 jam + 1 menit -> QR Rp75.000 vs Rp150.000', async () => {
   for (const [out, harap] of [['2027-01-02T10:00:00Z', 75000], ['2027-01-02T10:01:00Z', 150000]]) {
-    const p = await api('POST', '/pesanan/hotel', budi, { id_pet: 'PET0002', jam_checkin: '2027-01-01T10:00:00Z', jam_checkout: out });
+    const p = await api('POST', '/pesanan/hotel', satrio, { id_pet: 'PET0002', jam_checkin: '2027-01-01T10:00:00Z', jam_checkout: out });
     assert.equal((await qris(p.data.id_pesanan)).data.total_harga, harap);
   }
 });
@@ -229,7 +233,7 @@ test('BB-20 [State] dua permintaan QRIS bersamaan untuk satu pesanan -> hanya 1 
   assert.equal(aktif.n, 1, `QR aktif: ${aktif.n} (order ${a.data?.order_id} & ${b.data?.order_id})`);
 });
 test('BB-21 [State] admin mengubah jadwal pet hotel saat QRIS masih aktif -> harus ditolak atau QR lama dibatalkan', async () => {
-  const p = await api('POST', '/pesanan/hotel', budi, { id_pet: 'PET0002', jam_checkin: '2027-02-01T10:00:00Z', jam_checkout: '2027-02-02T10:00:00Z' });
+  const p = await api('POST', '/pesanan/hotel', satrio, { id_pet: 'PET0002', jam_checkin: '2027-02-01T10:00:00Z', jam_checkout: '2027-02-02T10:00:00Z' });
   const q = await qris(p.data.id_pesanan);                                   // QR Rp75.000
   const h = await q1('SELECT id_hotel FROM pet_hotel WHERE id_pesanan=$1', [p.data.id_pesanan]);
   const e = await api('PUT', `/pet-hotel/${h.id_hotel}`, admin, { jam_checkout: '2027-02-04T10:00:00Z' }); // jadi 3 hari
@@ -237,10 +241,10 @@ test('BB-21 [State] admin mengubah jadwal pet hotel saat QRIS masih aktif -> har
   assert.ok(e.status === 409 || !masihAktif, `edit HTTP ${e.status}, QR lama Rp75.000 masih bisa dibayar untuk tagihan Rp225.000`);
 });
 test('BB-22 [State] admin menghapus pesanan hotel yang QRIS-nya sudah kedaluwarsa (belum dibayar) -> boleh dihapus', async () => {
-  const p = await api('POST', '/pesanan/hotel', budi, { id_pet: 'PET0002', jam_checkin: '2027-03-01T10:00:00Z', jam_checkout: '2027-03-02T10:00:00Z' });
+  const p = await api('POST', '/pesanan/hotel', satrio, { id_pet: 'PET0002', jam_checkin: '2027-03-01T10:00:00Z', jam_checkout: '2027-03-02T10:00:00Z' });
   const q = await qris(p.data.id_pesanan);
   trx.get(q.data.order_id).status = 'expire';
-  await api('GET', `/pembayaran/qris/${p.data.id_pesanan}`, budi);
+  await api('GET', `/pembayaran/qris/${p.data.id_pesanan}`, satrio);
   const h = await q1('SELECT id_hotel FROM pet_hotel WHERE id_pesanan=$1', [p.data.id_pesanan]);
   const r = await api('DELETE', `/pet-hotel/${h.id_hotel}`, admin);
   assert.equal(r.status, 200, `HTTP ${r.status}: ${r.message}`);
@@ -249,7 +253,7 @@ test('BB-23 [State] pelanggan membatalkan pesanan saat Midtrans sedang gangguan 
   const id = await pesan();
   await qris(id);
   atur.status = 'down';
-  const r = await api('PATCH', `/pesanan/${id}/batal`, budi);
+  const r = await api('PATCH', `/pesanan/${id}/batal`, satrio);
   assert.equal(r.status, 200, `HTTP ${r.status}: ${r.message}`);
 });
 test('BB-24 [State] uang masuk dengan nominal berbeda -> harus tercatat untuk ditindaklanjuti admin', async () => {
@@ -265,6 +269,6 @@ test('BB-25 [State] cek status saat Midtrans gangguan -> 502 dengan pesan jelas 
   const id = await pesan();
   await qris(id);
   atur.status = 'down';
-  const r = await api('GET', `/pembayaran/qris/${id}`, budi);
+  const r = await api('GET', `/pembayaran/qris/${id}`, satrio);
   assert.equal(r.status, 502); assert.match(r.message, /Midtrans/);
 });

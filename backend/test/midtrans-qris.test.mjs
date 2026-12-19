@@ -71,7 +71,11 @@ const api = async (method, path, token, body) => {
   });
   return { status: r.status, ...(await r.json()) };
 };
-const login = async (u, p) => (await api('POST', '/auth/login', null, { username: u, password: p })).data.token;
+const login = async (u, p) => {
+  const res = await api('POST', '/auth/login', null, { username: u, password: p });
+  if (!res.data?.token) throw new Error(`Login gagal untuk "${u}" (status ${res.status}): ${JSON.stringify(res)}`);
+  return res.data.token;
+};
 const satu = async (sql, p) => (await db.query(sql, p)).rows[0];
 const signature = (order_id, status_code, gross_amount) =>
   crypto.createHash('sha512').update(`${order_id}${status_code}${gross_amount}${KEY}`).digest('hex');
@@ -83,18 +87,19 @@ const notif = (order_id, status_code = '200') => {
   });
 };
 
-let budi, sari;
+let admin, satrio, sari;
 const pesanGrooming = async (layanan = 'LYN0001') =>
-  (await api('POST', '/pesanan/grooming', budi, { id_pet: 'PET0001', id_layanan: layanan })).data.id_pesanan;
+  (await api('POST', '/pesanan/grooming', satrio, { id_pet: 'PET0001', id_layanan: layanan })).data.id_pesanan;
 
 test.before(async () => {
-  budi = await login('budi', 'customer123');
+  admin = await login('admin', '4dminL@Na');
+  satrio = await login('satrio', '2j0234$ooA');
   sari = await login('sari', 'customer123');
 });
 test.after(async () => { server.close(); midtrans.close(); await db.pool.end(); });
 
 test('QR-01 info: QRIS otomatis aktif dalam mode sandbox', async () => {
-  const r = await api('GET', '/pembayaran/qris/info', budi);
+  const r = await api('GET', '/pembayaran/qris/info', satrio);
   assert.equal(r.status, 200);
   assert.deepEqual([r.data.aktif, r.data.mode], [true, 'sandbox']);
 });
@@ -102,7 +107,7 @@ test('QR-01 info: QRIS otomatis aktif dalam mode sandbox', async () => {
 const s = {};
 test('QR-02 buat QRIS: nominal dihitung server dan gambar QR dikirim', async () => {
   s.p1 = await pesanGrooming('LYN0001');
-  const r = await api('POST', '/pembayaran/qris', budi, { id_pesanan: s.p1, total_harga: 1 });
+  const r = await api('POST', '/pembayaran/qris', satrio, { id_pesanan: s.p1, total_harga: 1 });
   assert.equal(r.status, 201);
   assert.equal(r.data.total_harga, 100000);
   assert.equal(r.data.status, 'PENDING');
@@ -114,11 +119,11 @@ test('QR-02 buat QRIS: nominal dihitung server dan gambar QR dikirim', async () 
 });
 
 test('QR-03 minta QRIS lagi saat masih aktif -> QR yang sama dipakai ulang', async () => {
-  const r = await api('POST', '/pembayaran/qris', budi, { id_pesanan: s.p1 });
+  const r = await api('POST', '/pembayaran/qris', satrio, { id_pesanan: s.p1 });
   assert.equal(r.data.order_id, s.order1);
 });
 
-test('QR-04 customer lain tidak bisa melihat / membuat QRIS pesanan budi -> 403', async () => {
+test('QR-04 customer lain tidak bisa melihat / membuat QRIS pesanan satrio -> 403', async () => {
   assert.equal((await api('GET', `/pembayaran/qris/${s.p1}`, sari)).status, 403);
   assert.equal((await api('POST', '/pembayaran/qris', sari, { id_pesanan: s.p1 })).status, 403);
 });
@@ -153,14 +158,14 @@ test('QR-07 notifikasi yang sama dikirim ulang -> tidak tercatat dua kali', asyn
 });
 
 test('QR-08 pesanan yang sudah lunas tidak bisa dibuatkan QRIS lagi -> 409', async () => {
-  assert.equal((await api('POST', '/pembayaran/qris', budi, { id_pesanan: s.p1 })).status, 409);
+  assert.equal((await api('POST', '/pembayaran/qris', satrio, { id_pesanan: s.p1 })).status, 409);
 });
 
 test('QR-09 tanpa webhook (localhost): cek status berkala tetap mendeteksi pembayaran', async () => {
   const p = await pesanGrooming('LYN0003');
-  const q = await api('POST', '/pembayaran/qris', budi, { id_pesanan: p });
+  const q = await api('POST', '/pembayaran/qris', satrio, { id_pesanan: p });
   trx.get(q.data.order_id).status = 'settlement';
-  const r = await api('GET', `/pembayaran/qris/${p}`, budi);
+  const r = await api('GET', `/pembayaran/qris/${p}`, satrio);
   assert.equal(r.data.status, 'LUNAS');
   assert.equal(r.data.qr_gambar, null);
   assert.equal((await satu('SELECT status_pesanan FROM pesanan WHERE id_pesanan=$1', [p])).status_pesanan, 'DIPROSES');
@@ -168,17 +173,17 @@ test('QR-09 tanpa webhook (localhost): cek status berkala tetap mendeteksi pemba
 
 test('QR-10 QRIS kedaluwarsa -> status KEDALUWARSA, lalu bisa dibuatkan QRIS baru', async () => {
   const p = await pesanGrooming('LYN0002');
-  const q1 = await api('POST', '/pembayaran/qris', budi, { id_pesanan: p });
+  const q1 = await api('POST', '/pembayaran/qris', satrio, { id_pesanan: p });
   trx.get(q1.data.order_id).status = 'expire';
-  assert.equal((await api('GET', `/pembayaran/qris/${p}`, budi)).data.status, 'KEDALUWARSA');
-  const q2 = await api('POST', '/pembayaran/qris', budi, { id_pesanan: p });
+  assert.equal((await api('GET', `/pembayaran/qris/${p}`, satrio)).data.status, 'KEDALUWARSA');
+  const q2 = await api('POST', '/pembayaran/qris', satrio, { id_pesanan: p });
   assert.equal(q2.status, 201);
   assert.notEqual(q2.data.order_id, q1.data.order_id);
   s.pBatal = p; s.orderBatal = q2.data.order_id;
 });
 
 test('QR-11 pesanan dibatalkan -> QRIS aktif ikut dihentikan di Midtrans', async () => {
-  const r = await api('PATCH', `/pesanan/${s.pBatal}/batal`, budi);
+  const r = await api('PATCH', `/pesanan/${s.pBatal}/batal`, satrio);
   assert.equal(r.status, 200);
   assert.ok(panggilan.includes(`POST /v2/${encodeURIComponent(s.orderBatal)}/expire`));
   assert.equal((await satu('SELECT status FROM transaksi_midtrans WHERE order_id=$1', [s.orderBatal])).status, 'GAGAL');
@@ -186,18 +191,18 @@ test('QR-11 pesanan dibatalkan -> QRIS aktif ikut dihentikan di Midtrans', async
 
 test('QR-12 nominal yang dibayar berbeda dengan tagihan -> BERMASALAH, tidak dianggap lunas', async () => {
   const p = await pesanGrooming('LYN0004');
-  const q = await api('POST', '/pembayaran/qris', budi, { id_pesanan: p });
+  const q = await api('POST', '/pembayaran/qris', satrio, { id_pesanan: p });
   Object.assign(trx.get(q.data.order_id), { status: 'settlement', bayar: 1000 });
-  const r = await api('GET', `/pembayaran/qris/${p}`, budi);
+  const r = await api('GET', `/pembayaran/qris/${p}`, satrio);
   assert.equal(r.data.status, 'BERMASALAH');
   assert.equal(await satu('SELECT * FROM pembayaran WHERE id_pesanan=$1', [p]), undefined);
-  assert.equal((await api('POST', '/pembayaran/qris', budi, { id_pesanan: p })).status, 409); // tidak bisa bayar dobel
+  assert.equal((await api('POST', '/pembayaran/qris', satrio, { id_pesanan: p })).status, 409); // tidak bisa bayar dobel
 });
 
 test('QR-13 customer beralih ke upload bukti manual -> QRIS aktif dihentikan, pembayaran manual tetap jalan', async () => {
   const p = await pesanGrooming('LYN0004');
-  const q = await api('POST', '/pembayaran/qris', budi, { id_pesanan: p });
-  const r = await api('POST', '/pembayaran', budi, {
+  const q = await api('POST', '/pembayaran/qris', satrio, { id_pesanan: p });
+  const r = await api('POST', '/pembayaran', satrio, {
     id_pesanan: p, metode_pembayaran: 'Transfer Bank', bukti_pembayaran: 'data:image/jpeg;base64,/9j/AA==',
   });
   assert.equal(r.status, 201);
