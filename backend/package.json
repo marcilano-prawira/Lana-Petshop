@@ -10,7 +10,11 @@
   "scripts": {
     "start": "node --env-file=.env index.js",
     "dev": "nodemon --env-file=.env index.js",
-    "test": "node --test test/auth-password.test.mjs test/whitebox-qris.test.mjs",
+    "test": "vitest run && node --test test/auth-password.test.mjs test/whitebox-qris.test.mjs",
+    "test:vitest": "vitest run",
+    "test:vitest:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:coverage:sebelum": "vitest run test/vitest/unit-modul7.test.js --coverage --coverage.reportsDirectory=coverage-sebelum",
     "test:midtrans": "node --env-file=.env --test --test-concurrency=1 test/midtrans-qris.test.mjs test/blackbox-qris.test.mjs test/notifikasi-admin.test.mjs"
   },
   "dependencies": {
@@ -23,6 +27,8 @@
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
-    "nodemon": "^1.0.2"
+    "@vitest/coverage-v8": "^5.1.2",
+    "nodemon": "^1.0.2",
+    "vitest": "^5.1.2"
   }
 }
