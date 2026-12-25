@@ -250,17 +250,17 @@ export default function AdminPembayaran() {
                 <tbody>
                   {tampil.map((b) => (
                     <tr key={b.id_pembayaran}>
-                      <td>
+                      <td data-label="Bukti">
                         {b.metode_pembayaran === METODE_QRIS_MIDTRANS && !b.bukti_pembayaran
                           ? <span className="chip chip--ok">Otomatis</span>
                           : <FotoBukti src={b.bukti_pembayaran} alt={`Bukti pembayaran #${b.id_pembayaran}`} kecil />}
                       </td>
-                      <td><strong>#{b.id_pembayaran}</strong><small>Pesanan #{b.id_pesanan}</small></td>
-                      <td>{b.nama_customer}</td>
-                      <td>{b.metode_pembayaran}</td>
-                      <td className="tabel__angka">{rupiah(b.total_harga)}</td>
-                      <td>{formatTanggalJam(b.tanggal_bayar)}</td>
-                      <td><Chip tone={LABEL_PEMBAYARAN[b.status_pembayaran]?.tone}>{LABEL_PEMBAYARAN[b.status_pembayaran]?.label ?? b.status_pembayaran}</Chip></td>
+                      <td data-label="Pembayaran"><strong>#{b.id_pembayaran}</strong><small>Pesanan #{b.id_pesanan}</small></td>
+                      <td data-label="Pelanggan">{b.nama_customer}</td>
+                      <td data-label="Metode">{b.metode_pembayaran}</td>
+                      <td data-label="Nominal" className="tabel__angka">{rupiah(b.total_harga)}</td>
+                      <td data-label="Dikirim">{formatTanggalJam(b.tanggal_bayar)}</td>
+                      <td data-label="Status"><Chip tone={LABEL_PEMBAYARAN[b.status_pembayaran]?.tone}>{LABEL_PEMBAYARAN[b.status_pembayaran]?.label ?? b.status_pembayaran}</Chip></td>
                       <td>
                         <button type="button" className={`btn ${b.status_pembayaran === 'MENUNGGU' ? 'btn--primary' : 'btn--ghost'} btn--kecil`} onClick={() => setDipilih(b)}>
                           {b.status_pembayaran === 'MENUNGGU' ? 'Periksa' : 'Lihat'}

@@ -114,12 +114,12 @@ function DetailLaporan({ id, onTutup }) {
                 <tbody>
                   {l.detail.map((d) => (
                     <tr key={d.id_pesanan}>
-                      <td><strong>#{d.id_pesanan}</strong></td>
-                      <td>{formatTanggalPendek(d.tanggal_pesanan)}</td>
-                      <td>{d.nama_customer}</td>
-                      <td>{d.jenis_pesanan === 'HOTEL' ? 'Pet Hotel' : `Grooming · ${d.nama_layanan}`}</td>
-                      <td><Chip tone={d.status_pesanan === 'SELESAI' ? 'ok' : 'info'}>{d.status_pesanan === 'SELESAI' ? 'Selesai' : 'Diproses'}</Chip></td>
-                      <td className="tabel__angka">{rupiah(d.total_harga)}</td>
+                      <td data-label="Pesanan"><strong>#{d.id_pesanan}</strong></td>
+                      <td data-label="Tanggal">{formatTanggalPendek(d.tanggal_pesanan)}</td>
+                      <td data-label="Pelanggan">{d.nama_customer}</td>
+                      <td data-label="Layanan">{d.jenis_pesanan === 'HOTEL' ? 'Pet Hotel' : `Grooming · ${d.nama_layanan}`}</td>
+                      <td data-label="Status"><Chip tone={d.status_pesanan === 'SELESAI' ? 'ok' : 'info'}>{d.status_pesanan === 'SELESAI' ? 'Selesai' : 'Diproses'}</Chip></td>
+                      <td data-label="Total" className="tabel__angka">{rupiah(d.total_harga)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -202,10 +202,10 @@ export default function AdminLaporan() {
                 <tbody>
                   {data.daftar.map((l) => (
                     <tr key={l.id_laporan}>
-                      <td><strong>{namaPeriode(l.bulan, l.tahun)}</strong><small>{l.id_laporan}</small></td>
-                      <td>{l.total_pesanan}</td>
-                      <td className="tabel__angka">{rupiah(l.total_pendapatan)}</td>
-                      <td>{formatTanggalJam(l.created_at)}</td>
+                      <td data-label="Periode"><strong>{namaPeriode(l.bulan, l.tahun)}</strong><small>{l.id_laporan}</small></td>
+                      <td data-label="Total pesanan">{l.total_pesanan}</td>
+                      <td data-label="Total pendapatan" className="tabel__angka">{rupiah(l.total_pendapatan)}</td>
+                      <td data-label="Dibuat">{formatTanggalJam(l.created_at)}</td>
                       <td><button type="button" className="btn btn--ghost btn--kecil" onClick={() => setIdDetail(l.id_laporan)}>Lihat detail</button></td>
                     </tr>
                   ))}

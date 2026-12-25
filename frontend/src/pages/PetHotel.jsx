@@ -203,13 +203,13 @@ export default function PetHotel() {
                 const terkunci = Boolean(data.bayar[h.id_pesanan]);
                 return (
                   <tr key={h.id_hotel}>
-                    <td><strong>#{h.id_pesanan}</strong><small>{h.id_hotel}</small></td>
-                    {admin && <td>{h.nama_customer}</td>}
-                    <td>{h.nama_pet}</td>
-                    <td>{formatTanggalWaktu(h.jam_checkin)}</td>
-                    <td>{formatTanggalWaktu(h.jam_checkout)}</td>
-                    <td className="tabel__angka">{rupiah(totalHotel(h))}</td>
-                    <td>{st ? <Chip tone={st.tone}>{st.label}</Chip> : h.status_pesanan}</td>
+                    <td data-label="Pesanan"><strong>#{h.id_pesanan}</strong><small>{h.id_hotel}</small></td>
+                    {admin && <td data-label="Pelanggan">{h.nama_customer}</td>}
+                    <td data-label="Hewan">{h.nama_pet}</td>
+                    <td data-label="Check-in">{formatTanggalWaktu(h.jam_checkin)}</td>
+                    <td data-label="Check-out">{formatTanggalWaktu(h.jam_checkout)}</td>
+                    <td data-label="Total" className="tabel__angka">{rupiah(totalHotel(h))}</td>
+                    <td data-label="Status">{st ? <Chip tone={st.tone}>{st.label}</Chip> : h.status_pesanan}</td>
                     <td>
                       <div className="aksi-baris">
                         <button type="button" className="btn btn--ghost btn--kecil" onClick={() => setDetail(h)}>Detail</button>
