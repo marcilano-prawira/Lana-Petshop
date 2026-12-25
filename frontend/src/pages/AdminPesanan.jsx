@@ -280,12 +280,12 @@ export default function AdminPesanan() {
                     const st = statusGabungan(p, data.bayar[p.id_pesanan]);
                     return (
                       <tr key={p.id_pesanan}>
-                        <td><strong>#{p.id_pesanan}</strong><small>{formatTanggalPendek(p.tanggal_pesanan)}</small></td>
-                        <td>{p.nama_customer}</td>
-                        <td>{ringkasLayanan(p)}</td>
-                        <td>{p.nama_pet}</td>
-                        <td className="tabel__angka">{rupiah(totalPesanan(p))}</td>
-                        <td><Chip tone={st.tone}>{st.label}</Chip></td>
+                        <td data-label="Pesanan"><strong>#{p.id_pesanan}</strong><small>{formatTanggalPendek(p.tanggal_pesanan)}</small></td>
+                        <td data-label="Pelanggan">{p.nama_customer}</td>
+                        <td data-label="Layanan">{ringkasLayanan(p)}</td>
+                        <td data-label="Hewan">{p.nama_pet}</td>
+                        <td data-label="Total" className="tabel__angka">{rupiah(totalPesanan(p))}</td>
+                        <td data-label="Status"><Chip tone={st.tone}>{st.label}</Chip></td>
                         <td>
                           <button type="button" className={`btn ${p.status_pesanan === 'DIPROSES' ? 'btn--primary' : 'btn--ghost'} btn--kecil`} onClick={() => setIdDipilih(p.id_pesanan)}>
                             {p.status_pesanan === 'DIPROSES' ? 'Update progres' : 'Detail'}

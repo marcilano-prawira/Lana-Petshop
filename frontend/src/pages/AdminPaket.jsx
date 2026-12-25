@@ -204,9 +204,9 @@ export default function AdminPaket() {
                 <tbody>
                   {data.daftar.map((p) => (
                     <tr key={p.id_layanan}>
-                      <td><strong>{p.nama_layanan}</strong><small>{p.detail_layanan || 'Tidak ada detail.'}</small></td>
-                      <td><Chip tone="muted">{p.jenis_paket}</Chip></td>
-                      <td className="tabel__angka">{rupiah(p.harga_paket)}</td>
+                      <td data-label="Paket"><strong>{p.nama_layanan}</strong><small>{p.detail_layanan || 'Tidak ada detail.'}</small></td>
+                      <td data-label="Jenis"><Chip tone="muted">{p.jenis_paket}</Chip></td>
+                      <td data-label="Harga" className="tabel__angka">{rupiah(p.harga_paket)}</td>
                       <td>
                         <div className="aksi-baris">
                           <button type="button" className="btn btn--ghost btn--kecil" onClick={() => setForm(p)}>Ubah</button>
